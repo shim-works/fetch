@@ -70,7 +70,7 @@ H.entries = function (): Array<[string, string]> {
 
 /**
  * Plain data props for what unfetch exposes as data; methods on the prototype,
- * where unfetch builds 11 closures per response (and again per clone()).
+ * where unfetch builds 7 closures and 2 objects per response (and again per clone()).
  * `url` falls back to the requested URL, as passed, where the engine has no
  * responseURL (Safari 7.1); unfetch reports undefined there.
  */
