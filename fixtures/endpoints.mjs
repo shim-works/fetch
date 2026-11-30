@@ -25,12 +25,27 @@ const catalogue = (count) => {
   return JSON.stringify({ page: 1, total: count, items });
 };
 
+/*
+ * 64 KB of bytes 0..255 repeating, held as a latin1 string (one char per byte)
+ * so it can travel as JSON to the fake XHR. Sent as raw bytes, never as UTF-8.
+ * Not valid UTF-8, on purpose: a text decode of it is lossy.
+ */
+const binary = (size) => {
+  let out = '';
+  for (let i = 0; i < size; i++) out += String.fromCharCode(i % 256);
+  return out;
+};
+
 export const BODIES = {
   jsonSmall: catalogue(4), // ~1 KB
   jsonMedium: catalogue(180), // ~50 KB
   jsonLarge: catalogue(1800), // ~500 KB
   text: 'hello fetch',
+  binary: binary(65536), // 64 KB, latin1 string of raw bytes
 };
+
+/** Routes whose body string is raw bytes (latin1), not text. */
+export const BINARY = { '/fx/binary': true };
 
 // Every response carries these, so header parsing has realistic work (~8 headers).
 const COMMON = [
@@ -41,6 +56,7 @@ const COMMON = [
 ];
 const JSON_TYPE = ['Content-Type', 'application/json; charset=utf-8'];
 const TEXT_TYPE = ['Content-Type', 'text/plain; charset=utf-8'];
+const BINARY_TYPE = ['Content-Type', 'application/octet-stream'];
 
 /** path -> [status, statusText, headers, body]. Echo and redirect are handled apart. */
 export const ROUTES = {
@@ -50,6 +66,9 @@ export const ROUTES = {
   '/fx/text': [200, 'OK', [TEXT_TYPE].concat(COMMON), BODIES.text],
   '/fx/headers': [200, 'OK', [TEXT_TYPE, ['X-Multi', 'a'], ['X-Multi', 'b'], ['X-Colon', 'a:b:c']].concat(COMMON), 'ok'],
   '/fx/status/404': [404, 'Not Found', [TEXT_TYPE].concat(COMMON), 'missing'],
+  '/fx/binary': [200, 'OK', [BINARY_TYPE].concat(COMMON), BODIES.binary],
+  // UTF-8 text with multi-byte characters: arrayBuffer() on it must give the UTF-8 bytes.
+  '/fx/utf8': [200, 'OK', [TEXT_TYPE].concat(COMMON), 'h\u00e9llo \u4e16\u754c \ud83d\ude00'],
 };
 
 /** Headers grouped by name, as Node's writeHead wants repeated names. */
@@ -83,6 +102,6 @@ export function handle(req, res) {
   const route = ROUTES[path];
   if (!route) return false;
   res.writeHead(route[0], route[1], toNodeHeaders(route[2]));
-  res.end(route[3]);
+  res.end(BINARY[path] ? Buffer.from(route[3], 'latin1') : route[3]);
   return true;
 }
