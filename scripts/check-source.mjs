@@ -33,15 +33,11 @@ check(!/(?<![.\w$])typeof\s+fetch\b/.test(fetchSrc), 'self-shadowing: src/fetch.
 check(!/define/.test(code(read('src/ponyfill.ts'))), 'ponyfill: src/ponyfill.ts must not use define()');
 
 /*
- * try/catch stops old V8 (Crankshaft) optimising the whole function. The one
- * that's needed lives alone in parseJson.
+ * No try/catch in src/fetch.ts: old V8 (Crankshaft) won't optimise a function
+ * holding one, and json() parses in a reaction instead
+ * (a promise rejected before it has a handler froze Chromium 41, see R.json).
  */
-{
-  const tries = [...fetchSrc.matchAll(/\btry\s*\{/g)].length;
-  const parseJson = /const parseJson = [\s\S]*?\n\};/.exec(fetchSrc);
-  const inParseJson = parseJson ? [...parseJson[0].matchAll(/\btry\s*\{/g)].length : 0;
-  check(tries === inParseJson, 'hot path: try/catch in src/fetch.ts outside parseJson');
-}
+check(!/\btry\s*\{/.test(fetchSrc), 'hot path: try/catch in src/fetch.ts');
 
 // No regex on the hot path: header parsing is an indexOf scan.
 check(!/(?:^|[=(,:!&|?{};]\s*)\/(?![*/])(?:[^/\\\n]|\\.)+\/[gimsuy]*/m.test(fetchSrc), 'hot path: regex literal in src/fetch.ts');

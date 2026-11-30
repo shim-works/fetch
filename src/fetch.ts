@@ -15,18 +15,6 @@
 /** Read the native off window: the bare name resolves to this module's own export. */
 export const isSupported = (): boolean => typeof (window as any).fetch === 'function';
 
-/*
- * The one try/catch, alone in its own function: old V8 (Crankshaft) won't
- * optimise a function that holds one, so it stays out of json().
- */
-const parseJson = (text: string): Promise<any> => {
-  try {
-    return Promise.resolve(JSON.parse(text));
-  } catch (e) {
-    return Promise.reject(e);
-  }
-};
-
 /**
  * Response headers over the XHR. get/has go straight to getResponseHeader, which
  * is case-insensitive and joins repeated names with ', ' natively. keys() parses
@@ -103,8 +91,15 @@ R.text = function (): Promise<string> {
   return Promise.resolve(this._x.responseText);
 };
 
+/*
+ * Parse in a reaction, so a bad body rejects a promise that already has the
+ * caller's handler. On Chromium 41 (emulator, Electron 0.24) a promise that
+ * rejects before any handler is attached froze the renderer: both
+ * `new Promise(r => r(JSON.parse(t)))` and `try/catch + Promise.reject(e)` hung
+ * bench/verify.js there. Two promises, no closure, no try/catch.
+ */
 R.json = function (): Promise<any> {
-  return parseJson(this._x.responseText);
+  return Promise.resolve(this._x.responseText).then(JSON.parse);
 };
 
 // unfetch's blob(): built from the text body. Binary bodies are out of scope.
