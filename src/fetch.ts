@@ -20,27 +20,15 @@
 export const isSupported = (): boolean => typeof (window as any).fetch === 'function';
 
 /*
- * Text-like media types keep responseType ''. Everything else (octet-stream,
- * images, protobuf, DRM licences) is bytes. No Content-Type at all: text, as
- * XHR itself would treat it.
- */
-const isTextType = (type: string | null): boolean => {
-  if (!type) return true;
-  const t = type.toLowerCase();
-  return (
-    t.indexOf('text/') === 0 ||
-    t.indexOf('json') !== -1 ||
-    t.indexOf('xml') !== -1 ||
-    t.indexOf('javascript') !== -1 ||
-    t.indexOf('x-www-form-urlencoded') !== -1
-  );
-};
-
-/*
  * UTF-8 both ways, only for a reader that asks for the other form of the body.
- * Native TextEncoder/TextDecoder where the engine has them (Chrome 38+, Safari
- * 10.1+); the JS versions below behave identically (checked against the natives
- * in tests/body.test.ts), for Safari 7.1-10.0.
+ * The readers inline native TextEncoder/TextDecoder (Chrome 38+, Safari 10.1+),
+ * one instance each, made on first use. The JS codecs below are the fallback for
+ * Safari 7.1-10.0 and behave identically (checked against the natives in
+ * tests/body.test.ts).
+ *
+ * Not inlined, the one exception to the island's inline rule (spackle's
+ * decodeLenient is the precedent): ~50 lines each, reached only on an engine
+ * without the native codec AND a reader that mismatches the body.
  */
 let encoder: any = null;
 let decoder: any = null;
@@ -141,22 +129,6 @@ export const decodeUtf8Js = (bytes: Uint8Array): string => {
   return units.length ? out + String.fromCharCode.apply(null, units) : out;
 };
 
-const encodeUtf8 = (str: string): Uint8Array => {
-  const TE = (window as any).TextEncoder;
-  if (!TE) return encodeUtf8Js(str);
-  return (encoder || (encoder = new TE())).encode(str);
-};
-
-const decodeUtf8 = (buffer: ArrayBuffer): string => {
-  const TD = (window as any).TextDecoder;
-  if (!TD) return decodeUtf8Js(new Uint8Array(buffer));
-  return (decoder || (decoder = new TD())).decode(new Uint8Array(buffer));
-};
-
-/** The body as text, whichever form the XHR holds it in. */
-const bodyText = (xhr: XMLHttpRequest): string =>
-  xhr.responseType === 'arraybuffer' ? decodeUtf8(xhr.response) : xhr.responseText;
-
 /**
  * Response headers over the XHR. get/has go straight to getResponseHeader, which
  * is case-insensitive and joins repeated names with ', ' natively. keys() parses
@@ -230,7 +202,11 @@ function Response(this: any, xhr: XMLHttpRequest, url: string) {
 const R: any = Response.prototype;
 
 R.text = function (): Promise<string> {
-  return Promise.resolve(bodyText(this._x));
+  const xhr: any = this._x;
+  if (xhr.responseType !== 'arraybuffer') return Promise.resolve(xhr.responseText);
+  // inlined: UTF-8 decode, native where there is one
+  const TD = (window as any).TextDecoder;
+  return Promise.resolve(TD ? (decoder || (decoder = new TD())).decode(new Uint8Array(xhr.response)) : decodeUtf8Js(new Uint8Array(xhr.response)));
 };
 
 /*
@@ -241,7 +217,11 @@ R.text = function (): Promise<string> {
  * bench/verify.js there. Two promises, no closure, no try/catch.
  */
 R.json = function (): Promise<any> {
-  return Promise.resolve(bodyText(this._x)).then(JSON.parse);
+  const xhr: any = this._x;
+  if (xhr.responseType !== 'arraybuffer') return Promise.resolve(xhr.responseText).then(JSON.parse);
+  // inlined: UTF-8 decode, as text()
+  const TD = (window as any).TextDecoder;
+  return Promise.resolve(TD ? (decoder || (decoder = new TD())).decode(new Uint8Array(xhr.response)) : decodeUtf8Js(new Uint8Array(xhr.response))).then(JSON.parse);
 };
 
 /*
@@ -253,8 +233,10 @@ R.json = function (): Promise<any> {
  */
 R.arrayBuffer = function (): Promise<ArrayBuffer> {
   const xhr: any = this._x;
-  if (xhr.responseType !== 'arraybuffer') return Promise.resolve(encodeUtf8(xhr.responseText).buffer as ArrayBuffer);
-  return Promise.resolve(xhr._shared ? xhr.response.slice(0) : xhr.response);
+  if (xhr.responseType === 'arraybuffer') return Promise.resolve(xhr._shared ? xhr.response.slice(0) : xhr.response);
+  // inlined: UTF-8 encode, native where there is one
+  const TE = (window as any).TextEncoder;
+  return Promise.resolve((TE ? (encoder || (encoder = new TE())).encode(xhr.responseText) : encodeUtf8Js(xhr.responseText)).buffer as ArrayBuffer);
 };
 
 /* Typed from Content-Type, as the spec's blob(). Bytes or text, as held. */
@@ -292,7 +274,22 @@ export const fetch = (url: string, options?: any): Promise<any> => {
       if (type === 'readystatechange') {
         if (xhr.readyState !== 2) return;
         xhr.onreadystatechange = null;
-        if (!isTextType(xhr.getResponseHeader('content-type'))) xhr.responseType = 'arraybuffer';
+        // inlined: text-like Content-Type (text/*, JSON, XML, JavaScript, form
+        // data) or none at all stays text; anything else (octet-stream, images,
+        // protobuf, DRM licences) is bytes.
+        const type = xhr.getResponseHeader('content-type');
+        if (type !== null) {
+          const t = type.toLowerCase();
+          if (
+            t.indexOf('text/') !== 0 &&
+            t.indexOf('json') === -1 &&
+            t.indexOf('xml') === -1 &&
+            t.indexOf('javascript') === -1 &&
+            t.indexOf('x-www-form-urlencoded') === -1
+          ) {
+            xhr.responseType = 'arraybuffer';
+          }
+        }
         return;
       }
       xhr.onreadystatechange = xhr.onload = xhr.onerror = xhr.ontimeout = xhr.onabort = null;
