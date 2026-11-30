@@ -20,7 +20,7 @@ the job allows. Where they have one, it steps aside.
 ## 📊 Benchmarks
 
 <!-- BENCH:START -->
-Measured in emulator on 2026-11-30: real Chromium 41, 45, 50, 56, 61 and 100, a fresh browser per job, 64 MB JavaScript heap, 80% of one CPU core, two runs per test with the library order swapped (medians). Garbage and GC pauses come from V8's own `--trace-gc` log. Raw data: [`results/agentic/2026-11-30/`](results/agentic/2026-11-30/).
+Measured in emulator on 2026-12-01: real Chromium 41, 45, 50, 56, 61 and 100, a fresh browser per job, 64 MB JavaScript heap, 80% of one CPU core, two runs per test with the library order swapped (medians). Garbage and GC pauses come from V8's own `--trace-gc` log. Raw data: [`results/agentic/2026-12-01/`](results/agentic/2026-12-01/).
 
 ### 🔥 Churn: the library's own cost
 
@@ -28,19 +28,49 @@ Every workload except the 500 KB JSON parse (identical work for every library), 
 
 | Chromium | Time · ours | Time · unfetch | Time · whatwg-fetch | Garbage · ours | Garbage · unfetch | Garbage · whatwg-fetch | GC pause · ours | GC pause · unfetch | GC pause · whatwg-fetch |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 41 | **535 ms** | 832 ms | 13.57 s | **60 MB** | 89 MB | 157 MB | **23 ms** | 70 ms | 151 ms |
-| 45 | **476 ms** | 736 ms | 13.69 s | **64 MB** | 82 MB | 160 MB | **18 ms** | 37 ms | 85 ms |
-| 50 | **419 ms** | 569 ms | 13.62 s | **78 MB** | 102 MB | 161 MB | **18 ms** | 42 ms | 115 ms |
-| 56 | **471 ms** | 616 ms | 11.40 s | **31 MB** | 68 MB | 123 MB | **34 ms** | 59 ms | 139 ms |
-| 61 | **149 ms** | 214 ms | 10.83 s | **26 MB** | 42 MB | 118 MB | **16 ms** | 35 ms | 101 ms |
-| 100 | **108 ms** | 134 ms | 7.89 s | **13 MB** | 22 MB | 51 MB | **3 ms** | 6 ms | 22 ms |
+| 41 | **1,204 ms** | 1,404 ms | 14.52 s | **70 MB** | 89 MB | 155 MB | **31 ms** | 172 ms | 158 ms |
+| 45 | **562 ms** | 783 ms | 14.10 s | **72 MB** | 87 MB | 158 MB | **20 ms** | 41 ms | 86 ms |
+| 50 | **425 ms** | 576 ms | 15.17 s | **80 MB** | 105 MB | 160 MB | **20 ms** | 41 ms | 262 ms |
+| 56 | **510 ms** | 620 ms | 13.74 s | **36 MB** | 61 MB | 127 MB | **40 ms** | 60 ms | 307 ms |
+| 61 | **166 ms** | 220 ms | 10.83 s | **29 MB** | 44 MB | 122 MB | **15 ms** | 32 ms | 182 ms |
+| 100 | **154 ms** | 182 ms | 7,603 ms | **14 MB** | 25 MB | 52 MB | **4 ms** | 6 ms | 22 ms |
 
 | Chromium | 41 | 45 | 50 | 56 | 61 | 100 |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Time vs unfetch** | 1.6× less | 1.5× less | 1.4× less | 1.3× less | 1.4× less | 1.2× less |
-| **Garbage vs unfetch** | 1.5× less | 1.3× less | 1.3× less | 2.2× less | 1.7× less | 1.7× less |
-| **Time vs whatwg-fetch** | 25.4× less | 28.8× less | 32.5× less | 24.2× less | 72.5× less | 73.1× less |
-| **Garbage vs whatwg-fetch** | 2.6× less | 2.5× less | 2.1× less | 4.0× less | 4.6× less | 3.8× less |
+| **Time vs unfetch** | 1.2× less | 1.4× less | 1.4× less | 1.2× less | 1.3× less | 1.2× less |
+| **Garbage vs unfetch** | 1.3× less | 1.2× less | 1.3× less | 1.7× less | 1.5× less | 1.7× less |
+| **Time vs whatwg-fetch** | 12.1× less | 25.1× less | 35.7× less | 26.9× less | 65.0× less | 49.4× less |
+| **Garbage vs whatwg-fetch** | 2.2× less | 2.2× less | 2.0× less | 3.5× less | 4.2× less | 3.6× less |
+
+Chromium 41's time for ours is the median of 1,756 and 651 ms: its first `churn` run was slow, as was unfetch's (1,964 vs 844 ms). Run 2 alone is 651 ms against unfetch's 844 ms.
+
+### 📦 Binary bodies: `arrayBuffer()` and `blob()`
+
+A 64 KB `application/octet-stream` body read with `arrayBuffer()` and `blob()`, and a JSON body read with `arrayBuffer()`, 2,000 passes, fake `XMLHttpRequest`. unfetch has no `arrayBuffer()`, so only whatwg-fetch is compared.
+
+| Chromium | Time · ours | Time · whatwg-fetch | Garbage · ours | Garbage · whatwg-fetch | GC pause · ours | GC pause · whatwg-fetch |
+|---|---:|---:|---:|---:|---:|---:|
+| 41 | **792 ms** | 5,256 ms | **32 MB** | 72 MB | **20 ms** | 68 ms |
+| 45 | **616 ms** | 5,389 ms | **30 MB** | 72 MB | **35 ms** | 42 ms |
+| 50 | **778 ms** | 5,298 ms | **37 MB** | 76 MB | **44 ms** | 55 ms |
+| 56 | **935 ms** | 4,190 ms | **15 MB** | 46 MB | **36 ms** | 86 ms |
+| 61 | **1,072 ms** | 3,678 ms | **12 MB** | 44 MB | **20 ms** | 35 ms |
+| 100 | **546 ms** | 2,177 ms | **8 MB** | 19 MB | **15 ms** | 15 ms |
+
+### 💸 What `arrayBuffer()` support costs
+
+To pick `responseType` before the body arrives, every request now handles one extra `readystatechange` (headers received) and reads `Content-Type`. `churn` against the build before it (`ab7f527`, column `fetch-prev` in the raw data):
+
+| Chromium | Time · now | Time · before | Garbage · now | Garbage · before |
+|---|---:|---:|---:|---:|
+| 41 | 1,204 ms | 671 ms | 70 MB | 61 MB |
+| 45 | 562 ms | 548 ms | 72 MB | 72 MB |
+| 50 | 425 ms | 433 ms | 80 MB | 80 MB |
+| 56 | 510 ms | 502 ms | 36 MB | 34 MB |
+| 61 | 166 ms | 162 ms | 29 MB | 26 MB |
+| 100 | 154 ms | 146 ms | 14 MB | 13 MB |
+
+Level on time (Chromium 41 aside, see above), 0–3 MB more garbage across the whole run on most engines, 9 MB on Chromium 41.
 
 ### ⏱️ Speed: per call, everything included
 
@@ -48,14 +78,14 @@ All seven workloads (including the 500 KB JSON parse), 200 sequential calls each
 
 | Chromium | ours | unfetch | whatwg-fetch |
 |---|---:|---:|---:|
-| 41 | **715 ms** | 759 ms | 5.70 s |
-| 45 | **745 ms** | 777 ms | 7.47 s |
-| 50 | **794 ms** | 844 ms | 5.06 s |
-| 56 | **734 ms** | 776 ms | 4.55 s |
-| 61 | **613 ms** | 561 ms | 4.94 s |
-| 100 | **232 ms** | 232 ms | 3.55 s |
+| 41 | **1,696 ms** | 1,500 ms | 5,988 ms |
+| 45 | **1,289 ms** | 1,573 ms | 7,372 ms |
+| 50 | **1,610 ms** | 1,510 ms | 5,524 ms |
+| 56 | **1,470 ms** | 1,626 ms | 5,156 ms |
+| 61 | **1,033 ms** | 1,040 ms | 5,298 ms |
+| 100 | **371 ms** | 374 ms | 3,266 ms |
 
-Against unfetch this is level to 6% faster, and slower on Chromium 61 (613 vs 561 ms): once a 500 KB `JSON.parse` is in the mix, both lean libraries are mostly measuring the parser. whatwg-fetch is 6–15× slower, chiefly its `setTimeout(0)` before every resolve and the `FileReader` behind every `text()`/`json()`.
+With a 500 KB `JSON.parse` in the mix both lean libraries mostly measure the parser, and two runs differ by up to 40% on the old engines, so ours and unfetch are level here. whatwg-fetch is 3–9× slower, chiefly its `setTimeout(0)` before every resolve and the `FileReader` behind every `text()`/`json()`.
 
 ### 🌐 Real network
 
@@ -63,24 +93,24 @@ Real XHR against a local server, `stress-net` (500 passes, 4 in flight). The req
 
 | Chromium | ours | unfetch | whatwg-fetch |
 |---|---:|---:|---:|
-| 41 | **7.81 s** | 8.13 s | 16.97 s |
-| 45 | **7.76 s** | 8.45 s | 16.53 s |
-| 50 | **7.34 s** | 8.29 s | 16.53 s |
-| 56 | **5.13 s** | 6.96 s | 15.05 s |
-| 61 | **6.31 s** | 5.85 s | 15.62 s |
-| 100 | **6.76 s** | 6.00 s | 8.29 s |
+| 41 | **8,502 ms** | 8,536 ms | 17.27 s |
+| 45 | **8,278 ms** | 8,272 ms | 17.77 s |
+| 50 | **6,050 ms** | 7,220 ms | 16.97 s |
+| 56 | **6,994 ms** | 7,078 ms | 16.04 s |
+| 61 | **7,336 ms** | 7,180 ms | 18.89 s |
+| 100 | **7,970 ms** | 7,628 ms | 10.74 s |
 
-Faster than unfetch on 41–56, slower on 61 and 100; with two runs each, network noise is in the same range as the difference. whatwg-fetch is about 2× slower on every old engine. Over a real network whatwg-fetch shows less JS-heap garbage than either, because it reads bodies as Blobs that live outside the JS heap, then pays for it in time.
+Ours and unfetch are level within network noise; whatwg-fetch is about 2× slower on every old engine. Over a real network whatwg-fetch shows less JS-heap garbage than either, because it reads bodies as Blobs that live outside the JS heap, then pays for it in time.
 
 ### ✅ On-device checks (`verify`)
 
-15 behaviour checks over the real network, on every Chromium above:
+19 behaviour checks over the real network, on every Chromium above:
 
 | | failed on every Chromium | which |
 |---|:---:|---|
 | **ours** | **0** | — |
-| unfetch | 2 | rejects network errors with the raw `ProgressEvent`, not a `TypeError` (and the `__polyfilled` row, which is ours only) |
-| whatwg-fetch | 3 | `headers.keys()` / `entries()` are iterators, not unfetch's arrays (and the `__polyfilled` row) |
+| unfetch | 5 | no `arrayBuffer()` (2 rows); `blob()` of binary is the wrong size and untyped; rejects network errors with the raw `ProgressEvent`, not a `TypeError`; and the `__polyfilled` row, which is ours only |
+| whatwg-fetch | 3 | `headers.keys()` / `entries()` are iterators, not unfetch's arrays; and the `__polyfilled` row |
 <!-- BENCH:END -->
 
 <br />
@@ -104,6 +134,8 @@ usual polyfills both pay per request:
 - **Headers parsed lazily, once.** `get`/`has` go straight to the XHR; `keys()`/`entries()` scan the raw
   block on first call with `indexOf`, no regex.
 - **Text bodies.** `text()` and `json()` read `responseText`: no Blob, no FileReader, no extra copy.
+- **Binary bodies.** The `Content-Type` decides, before the body arrives, whether the XHR reads it as an
+  `ArrayBuffer`; `arrayBuffer()` hands that buffer over without copying (unless the response was cloned).
 - **No timers.** It resolves on the XHR's `load`.
 - **Nothing left hanging.** Handlers are dropped as soon as a request settles; timeouts and aborts reject
   (unfetch never settles on those).
@@ -154,7 +186,8 @@ fetch(url, { method, headers, body, credentials })
 | `url` | the final URL after redirects; the requested URL where the engine has no `responseURL` (Safari 7.1) |
 | `text()` | `Promise<string>` |
 | `json()` | `Promise<any>`, rejects on a bad body |
-| `blob()` | `Promise<Blob>` built from the text body |
+| `arrayBuffer()` | `Promise<ArrayBuffer>`: exact bytes for binary types, UTF-8 bytes for text types |
+| `blob()` | `Promise<Blob>`, typed from `Content-Type`, binary-correct |
 | `clone()` | a second response over the same body |
 | `headers.get(name)`, `has(name)` | case-insensitive; repeated names joined with `", "` |
 | `headers.keys()`, `entries()` | arrays, lower-case names, first-seen order |
@@ -162,9 +195,13 @@ fetch(url, { method, headers, body, credentials })
 - `credentials: 'include'` sends cookies cross-origin (`withCredentials`).
 - Network errors reject with `TypeError('Network request failed')`; HTTP error statuses resolve.
 
-**Not supported (yet):** `Request` / `Response` / `Headers` globals, `arrayBuffer()`, `formData()`,
-streaming bodies, `AbortController` / `signal`, `mode`, `cache`, `redirect`, `referrer`, `integrity`,
-binary-correct `blob()`, Safari 7.0 (no native `Promise`).
+Bodies are read as binary unless the `Content-Type` is `text/*`, or contains `json`, `xml`, `javascript` or
+`x-www-form-urlencoded`. A binary body served with a text type is decoded as text, so `arrayBuffer()` and
+`blob()` return its UTF-8 re-encoding, not the original bytes.
+
+**Not supported (yet):** `Request` / `Response` / `Headers` globals, `formData()`, streaming bodies,
+`AbortController` / `signal`, `mode`, `cache`, `redirect`, `referrer`, `integrity`, Safari 7.0 (no native
+`Promise`).
 
 <br />
 
@@ -183,13 +220,13 @@ npm run bench:vendor && npm run bench:serve          # http://localhost:8097/age
 # from emulator:
 node scripts/crawl.js --base http://localhost:8097 \
   --libs fetch,unfetch,whatwg-fetch \
-  --tests verify,speed,stress,churn,retention,speed-net,stress-net \
+  --tests verify,speed,stress,churn,binary,retention,speed-net,stress-net \
   --out <repo>/results/agentic/<date>
 ```
 
 Two layers, because a real request takes milliseconds and the library's own work takes microseconds:
 
-- **Isolated** (`speed`, `stress`, `churn`, `retention`): a fake `XMLHttpRequest`, identical for every
+- **Isolated** (`speed`, `stress`, `churn`, `binary`, `retention`): a fake `XMLHttpRequest`, identical for every
   library, serving the same bytes as the server. Measures only what each library does around the XHR.
   For `responseType: 'blob'` it hands out a `slice()` of a per-route Blob, as a real XHR hands out a
   Blob over bytes already in blob storage.
