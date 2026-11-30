@@ -6,12 +6,17 @@
 const w: any = window;
 const native = w.fetch;
 
+const GLOBALS = ['Headers', 'Request', 'Response'];
+const natives = GLOBALS.map((n) => w[n]);
+
+// Installs replace Headers / Request / Response too: put the natives back after.
 const withoutFetch = async (run: () => Promise<void>): Promise<void> => {
   delete w.fetch;
   try {
     await run();
   } finally {
     w.fetch = native;
+    GLOBALS.forEach((n, i) => (w[n] = natives[i]));
   }
 };
 
@@ -37,6 +42,18 @@ describe('install', () => {
     await withoutFetch(async () => {
       await import('../src/index.ts?works');
       expect(await (await w.fetch('/fx/text')).text()).toBe('hello fetch');
+    });
+  });
+
+  it('install: Headers, Request, Response go in with fetch', async () => {
+    await withoutFetch(async () => {
+      await import('../src/index.ts?globals');
+      for (let i = 0; i < GLOBALS.length; i++) {
+        expect(w[GLOBALS[i]]).not.toBe(natives[i]);
+        expect(w[GLOBALS[i]].__polyfilled).toBe(true);
+        expect(w[GLOBALS[i]].name).toBe(GLOBALS[i]);
+      }
+      expect((await w.fetch('/fx/text')) instanceof w.Response).toBe(true);
     });
   });
 

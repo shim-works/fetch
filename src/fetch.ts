@@ -2,8 +2,8 @@
  * Spec: https://fetch.spec.whatwg.org/ — but the surface is unfetch's (v5), on
  * purpose: `fetch(url, { method, headers, body, credentials })` resolving to a
  * response with ok / status / statusText / url / headers and text() / json() /
- * blob() / clone(), plus the spec's arrayBuffer(). No Request / Response /
- * Headers globals.
+ * blob() / clone(), plus the spec's arrayBuffer() and Headers / Request /
+ * Response constructors (instanceof holds for fetched responses and their headers).
  *
  * Built for old engines (Chrome 38, Safari 7.1) where every allocation is
  * collector work. Per request: one Promise, one XHR, one handler closure, one
@@ -130,33 +130,88 @@ export const decodeUtf8Js = (bytes: Uint8Array): string => {
 };
 
 /**
- * Response headers over the XHR. get/has go straight to getResponseHeader, which
- * is case-insensitive and joins repeated names with ', ' natively. keys() parses
- * the raw block once, on first call, and keeps the list.
+ * One Headers class, two backings, one hidden class (fields set in the same
+ * order, the response path assigns _x after construction):
+ *   - a response's headers point at the XHR (_x): get/has go straight to
+ *     getResponseHeader, which is case-insensitive and joins repeated names with
+ *     ', ' natively; keys() parses the raw block once, on first call. Immutable,
+ *     as the spec's "response" guard.
+ *   - a constructed Headers keeps its own map (_m), lower-cased names, values
+ *     joined with ', ' on append, made on first write.
  */
-function ResponseHeaders(this: any, xhr: XMLHttpRequest) {
-  this._x = xhr;
+export function Headers(this: any, init?: any) {
+  this._x = null;
   this._k = null;
+  this._m = null;
+  if (init == null) return;
+  if (init instanceof Headers) {
+    const keys: string[] = (init as any).keys();
+    for (let i = 0; i < keys.length; i++) this.append(keys[i], (init as any).get(keys[i]));
+  } else if (Array.isArray(init)) {
+    for (let i = 0; i < init.length; i++) {
+      const pair = init[i];
+      if (pair.length !== 2) throw new TypeError('Headers: each pair needs a name and a value');
+      this.append(pair[0], pair[1]);
+    }
+  } else {
+    for (const name in init) if (Object.prototype.hasOwnProperty.call(init, name)) this.append(name, init[name]);
+  }
 }
 
-const H: any = ResponseHeaders.prototype;
+const H: any = Headers.prototype;
 
 H.get = function (name: string): string | null {
-  return this._x.getResponseHeader(name);
+  if (this._x !== null) return this._x.getResponseHeader(name);
+  const m = this._m;
+  const key = String(name).toLowerCase();
+  return m !== null && key in m ? m[key] : null;
 };
 
 H.has = function (name: string): boolean {
-  return this._x.getResponseHeader(name) !== null;
+  if (this._x !== null) return this._x.getResponseHeader(name) !== null;
+  return this._m !== null && String(name).toLowerCase() in this._m;
 };
 
 /*
- * Lower-cased names, first-seen order, each once. An indexOf walk over the raw
- * block instead of unfetch's toLowerCase-the-whole-block + regex replace with a
- * callback per line: only the names are sliced and lower-cased. Lines end in
- * CRLF per the XHR spec; a bare LF is handled too (the CR is never part of a
- * name, it sits after the value).
+ * The one write path; set() goes through it. Name is a token, value has no NUL,
+ * CR or LF, as the spec (TypeError otherwise); a charCode walk, no regex.
+ */
+H.append = function (name: string, value: string): void {
+  if (this._x !== null) throw new TypeError('Headers: immutable');
+  const key = String(name).toLowerCase();
+  const v = String(value);
+  if (key === '') throw new TypeError('Headers: empty name');
+  for (let i = 0; i < key.length; i++) {
+    const c = key.charCodeAt(i);
+    if (!((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || "!#$%&'*+-.^_`|~".indexOf(key.charAt(i)) !== -1)) {
+      throw new TypeError('Headers: invalid name ' + name);
+    }
+  }
+  if (v.indexOf('\n') !== -1 || v.indexOf('\r') !== -1 || v.indexOf('\0') !== -1) throw new TypeError('Headers: invalid value for ' + name);
+  const m = this._m || (this._m = Object.create(null));
+  m[key] = key in m ? m[key] + ', ' + v : v;
+};
+
+H.set = function (name: string, value: string): void {
+  if (this._x === null && this._m !== null) delete this._m[String(name).toLowerCase()];
+  this.append(name, value);
+};
+
+H['delete'] = function (name: string): void {
+  if (this._x !== null) throw new TypeError('Headers: immutable');
+  if (this._m !== null) delete this._m[String(name).toLowerCase()];
+};
+
+/*
+ * Arrays, as unfetch (whatwg-fetch and natives return iterators; an array
+ * for-ofs the same where there is for-of). Lower-cased names, each once.
+ * Response: first-seen order, an indexOf walk over the raw block instead of
+ * unfetch's toLowerCase-the-whole-block + regex replace with a callback per line,
+ * cached. Lines end in CRLF per the XHR spec; a bare LF is handled too (the CR is
+ * never part of a name, it sits after the value). Constructed: sorted, as the spec.
  */
 H.keys = function (): string[] {
+  if (this._x === null) return this._m === null ? [] : Object.keys(this._m).sort();
   if (this._k !== null) return this._k;
   const raw: string = this._x.getAllResponseHeaders() || '';
   const keys: string[] = [];
@@ -175,11 +230,56 @@ H.keys = function (): string[] {
   return keys;
 };
 
+H.values = function (): string[] {
+  const keys: string[] = this.keys();
+  const out: string[] = [];
+  for (let i = 0; i < keys.length; i++) out.push(this.get(keys[i]));
+  return out;
+};
+
 H.entries = function (): Array<[string, string]> {
   const keys: string[] = this.keys();
   const out: Array<[string, string]> = [];
-  for (let i = 0; i < keys.length; i++) out.push([keys[i], this._x.getResponseHeader(keys[i])]);
+  for (let i = 0; i < keys.length; i++) out.push([keys[i], this.get(keys[i])]);
   return out;
+};
+
+H.forEach = function (callback: (value: string, name: string, headers: any) => void, thisArg?: any): void {
+  const keys: string[] = this.keys();
+  for (let i = 0; i < keys.length; i++) callback.call(thisArg, this.get(keys[i]), keys[i], this);
+};
+
+/* Resolves a relative URL against the page, as the spec's Request does. Made on first use. */
+let anchor: any = null;
+
+/**
+ * url, method, headers, credentials, mode, and the body for fetch(). No body
+ * readers, signal, cache, redirect, referrer or integrity. Methods the spec
+ * normalises are upper-cased; any other is kept as given.
+ */
+export function Request(this: any, input: any, init?: any) {
+  const from: any = input instanceof Request ? input : null;
+  const o = init || {};
+  let url: string = from !== null ? from.url : String(input);
+  if (from === null) {
+    (anchor || (anchor = document.createElement('a'))).href = url;
+    url = anchor.href;
+  }
+  let method: string = o.method !== undefined ? String(o.method) : from !== null ? from.method : 'GET';
+  const upper = method.toUpperCase();
+  if (upper === 'GET' || upper === 'HEAD' || upper === 'POST' || upper === 'PUT' || upper === 'DELETE' || upper === 'OPTIONS') method = upper;
+  const body = o.body !== undefined ? o.body : from !== null ? from._b : null;
+  if (body != null && (method === 'GET' || method === 'HEAD')) throw new TypeError('Request: ' + method + ' cannot have a body');
+  this.url = url;
+  this.method = method;
+  this.headers = new (Headers as any)(o.headers !== undefined ? o.headers : from !== null ? from.headers : undefined);
+  this.credentials = o.credentials || (from !== null ? from.credentials : 'same-origin');
+  this.mode = o.mode || (from !== null ? from.mode : 'cors');
+  this._b = body;
+}
+
+(Request.prototype as any).clone = function (): any {
+  return new (Request as any)(this);
 };
 
 /**
@@ -187,19 +287,55 @@ H.entries = function (): Array<[string, string]> {
  * where unfetch builds 7 closures and 2 objects per response (and again per clone()).
  * `url` falls back to the requested URL, as passed, where the engine has no
  * responseURL (Safari 7.1); unfetch reports undefined there.
+ *
+ * Shares Response.prototype, so a fetched response is `instanceof Response`
+ * without the public constructor's body handling on the hot path.
  */
-function Response(this: any, xhr: XMLHttpRequest, url: string) {
+function XhrResponse(this: any, xhr: XMLHttpRequest, url: string) {
   const status = xhr.status;
+  const headers = new (Headers as any)();
+  headers._x = xhr;
   this._x = xhr;
   this._u = url;
   this.ok = status >= 200 && status < 300;
   this.status = status;
   this.statusText = xhr.statusText;
   this.url = xhr.responseURL || url;
-  this.headers = new (ResponseHeaders as any)(xhr);
+  this.headers = headers;
+}
+
+/**
+ * new Response(body, init). The body goes in an XHR-shaped holder (responseType,
+ * responseText, response), so the readers below serve both kinds unchanged.
+ * Bodies: null, string (text/plain;charset=UTF-8 unless typed), ArrayBuffer or
+ * a view of one (copied, as the spec), anything else as String(body).
+ * Not yet: no Blob / FormData / URLSearchParams bodies, add when a TV app needs one.
+ */
+export function Response(this: any, body?: any, init?: any) {
+  const o = init || {};
+  const status = o.status === undefined ? 200 : o.status | 0;
+  if (status < 200 || status > 599) throw new RangeError('Response: status ' + o.status + ' is not 200-599');
+  const headers = new (Headers as any)(o.headers);
+  let holder: any;
+  if (body == null) holder = { responseType: '', responseText: '', response: null, _shared: false };
+  else if (body instanceof ArrayBuffer) holder = { responseType: 'arraybuffer', responseText: '', response: body.slice(0), _shared: false };
+  else if (body.buffer instanceof ArrayBuffer) {
+    holder = { responseType: 'arraybuffer', responseText: '', response: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength), _shared: false };
+  } else {
+    holder = { responseType: '', responseText: String(body), response: null, _shared: false };
+    if (!headers.has('content-type')) headers.set('content-type', 'text/plain;charset=UTF-8');
+  }
+  this._x = holder;
+  this._u = null;
+  this.ok = status >= 200 && status < 300;
+  this.status = status;
+  this.statusText = o.statusText === undefined ? '' : String(o.statusText);
+  this.url = '';
+  this.headers = headers;
 }
 
 const R: any = Response.prototype;
+XhrResponse.prototype = R;
 
 R.text = function (): Promise<string> {
   const xhr: any = this._x;
@@ -242,31 +378,37 @@ R.arrayBuffer = function (): Promise<ArrayBuffer> {
 /* Typed from Content-Type, as the spec's blob(). Bytes or text, as held. */
 R.blob = function (): Promise<Blob> {
   const xhr = this._x;
-  const type = xhr.getResponseHeader('content-type') || '';
+  const type = this.headers.get('content-type') || '';
   return Promise.resolve(new Blob([xhr.responseType === 'arraybuffer' ? xhr.response : xhr.responseText], { type: type }));
 };
 
-/* The body lives on the XHR and is re-readable, so a clone just shares the XHR. */
+/* The body is re-readable, so a clone just shares it. */
 R.clone = function (): any {
-  (this._x as any)._shared = true;
-  const copy = new (Response as any)(this._x, this._u);
+  const xhr: any = this._x;
+  xhr._shared = true;
+  if (this._u === null) {
+    const made = new (Response as any)(null, this);
+    made._x = xhr;
+    return made;
+  }
+  const copy = new (XhrResponse as any)(xhr, this._u);
   copy.headers._k = this.headers._k;
   return copy;
 };
 
-/**
- * One handler for every event, so a request costs one closure, not five.
- *
- * readystatechange only matters once: at HEADERS_RECEIVED it picks the body
- * format from Content-Type, then drops itself, so a large body's LOADING
- * events (13 on a 500 KB body in Chromium 41) never reach JS.
- *
- * Settling drops every handler first: a settled request keeps nothing alive
- * through the XHR. unfetch never settles on timeout or abort; this rejects, so
- * nothing hangs.
- */
-export const fetch = (url: string, options?: any): Promise<any> => {
-  const init = options || {};
+export const fetch = (input: any, options?: any): Promise<any> => {
+  let init = options || {};
+  let url: string = input;
+  /*
+   * A Request: its fields, overridden by init. A bad init throws here, synchronously:
+   * a promise rejected before the caller can attach a handler froze Chromium 41
+   * (see R.json).
+   */
+  if (input instanceof Request) {
+    const req: any = options ? new (Request as any)(input, options) : input;
+    url = req.url;
+    init = { method: req.method, headers: req.headers, body: req._b, credentials: req.credentials };
+  }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.onreadystatechange = xhr.onload = xhr.onerror = xhr.ontimeout = xhr.onabort = function (e: Event): void {
@@ -293,7 +435,7 @@ export const fetch = (url: string, options?: any): Promise<any> => {
         return;
       }
       xhr.onreadystatechange = xhr.onload = xhr.onerror = xhr.ontimeout = xhr.onabort = null;
-      if (type === 'load') resolve(new (Response as any)(xhr, url));
+      if (type === 'load') resolve(new (XhrResponse as any)(xhr, url));
       else if (type === 'error') reject(new TypeError('Network request failed'));
       else if (type === 'timeout') reject(new TypeError('Network request timed out'));
       else reject(new TypeError('Network request aborted'));
@@ -301,8 +443,14 @@ export const fetch = (url: string, options?: any): Promise<any> => {
     xhr.open(init.method || 'GET', url, true);
     xhr.withCredentials = init.credentials === 'include';
     const headers = init.headers;
-    // unfetch's loop: own and inherited enumerable names, as given.
-    for (const name in headers) xhr.setRequestHeader(name, headers[name]);
+    if (headers instanceof Headers || Array.isArray(headers)) {
+      const h: any = headers instanceof Headers ? headers : new (Headers as any)(headers);
+      const keys: string[] = h.keys();
+      for (let i = 0; i < keys.length; i++) xhr.setRequestHeader(keys[i], h.get(keys[i]));
+    } else {
+      // unfetch's loop: own and inherited enumerable names, as given.
+      for (const name in headers) xhr.setRequestHeader(name, headers[name]);
+    }
     xhr.send(init.body == null ? null : init.body);
   });
 };

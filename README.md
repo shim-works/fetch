@@ -156,13 +156,13 @@ Import it once, first, in your app's entry file:
 import '@shim-works/fetch';
 ```
 
-It installs `window.fetch` only where the engine has none (Chrome < 42, Safari < 10.1). A native `fetch` is
+It installs `window.fetch`, `Headers`, `Request` and `Response` only where the engine has no `fetch` (Chrome < 42, Safari < 10.1). A native `fetch` is
 never replaced or wrapped.
 
 Want the function without touching globals?
 
 ```js
-import { fetch } from '@shim-works/fetch/ponyfill';
+import { fetch, Headers, Request, Response } from '@shim-works/fetch/ponyfill';
 ```
 
 No bundler? `dist/index.global.js` is an ES5 script for a `<script>` tag.
@@ -173,10 +173,11 @@ No bundler? `dist/index.global.js` is an ES5 script for a `<script>` tag.
 
 ## 🧩 Supported surface
 
-unfetch's, on purpose:
+unfetch's, plus the spec's constructors and `arrayBuffer()`:
 
 ```js
-fetch(url, { method, headers, body, credentials })
+fetch(url | Request, { method, headers, body, credentials })
+new Headers(init)  ·  new Request(url | Request, init)  ·  new Response(body, init)
 ```
 
 | Response member | Behaviour |
@@ -192,6 +193,18 @@ fetch(url, { method, headers, body, credentials })
 | `headers.get(name)`, `has(name)` | case-insensitive; repeated names joined with `", "` |
 | `headers.keys()`, `entries()` | arrays, lower-case names, first-seen order |
 
+| Headers | Behaviour |
+|---|---|
+| `new Headers(init)` | from a record, `[name, value]` pairs or another `Headers`; bad names / values throw `TypeError` |
+| `get`, `has`, `append`, `set`, `delete`, `forEach` | as the spec; a response's headers are immutable |
+| `keys()`, `values()`, `entries()` | arrays (unfetch), not iterators; sorted, except a response's (first-seen order) |
+
+`new Request(url, init)` resolves the URL, normalises the method and keeps `headers`, `credentials`, `mode`
+and the body for `fetch()`; `clone()`. `new Response(body, init)` takes a string, `ArrayBuffer`, typed array
+or `null` body, `status` (200–599), `statusText` and `headers`, with the readers above. A fetched response
+is `instanceof Response`, its headers `instanceof Headers`.
+
+- `headers` in `fetch()` and `Request` may be a record, pairs or a `Headers`.
 - `credentials: 'include'` sends cookies cross-origin (`withCredentials`).
 - Network errors reject with `TypeError('Network request failed')`; HTTP error statuses resolve.
 
@@ -199,7 +212,8 @@ Bodies are read as binary unless the `Content-Type` is `text/*`, or contains `js
 `x-www-form-urlencoded`. A binary body served with a text type is decoded as text, so `arrayBuffer()` and
 `blob()` return its UTF-8 re-encoding, not the original bytes.
 
-**Not supported (yet):** `Request` / `Response` / `Headers` globals, `formData()`, streaming bodies,
+**Not supported (yet):** `Request` body readers, `Blob` / `FormData` / `URLSearchParams` bodies in
+`new Response()`, `Response.error()` / `redirect()`, `bodyUsed`, `formData()`, streaming bodies,
 `AbortController` / `signal`, `mode`, `cache`, `redirect`, `referrer`, `integrity`, Safari 7.0 (no native
 `Promise`).
 
