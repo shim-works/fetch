@@ -1,0 +1,79 @@
+{
+  "name": "@shim-works/fetch",
+  "version": "0.1.0-alpha.0",
+  "description": "fetch() polyfill for slow hardware (smart TV, set-top box, kiosks) — Chrome >= 38 / Safari >= 7.1, unfetch's surface with far less garbage",
+  "keywords": [
+    "fetch",
+    "polyfill",
+    "ponyfill",
+    "smart-tv",
+    "tv",
+    "set-top-box",
+    "kiosk",
+    "legacy-browser",
+    "chrome-38",
+    "safari-7",
+    "unfetch-alternative",
+    "memory",
+    "garbage-collection"
+  ],
+  "license": "MIT",
+  "author": "Sam Seabourn",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shim-works/fetch.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shim-works/fetch/issues"
+  },
+  "sideEffects": [
+    "./dist/index.js",
+    "./dist/index.mjs",
+    "./dist/index.global.js"
+  ],
+  "main": "dist/index.js",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    },
+    "./ponyfill": {
+      "types": "./dist/ponyfill.d.ts",
+      "import": "./dist/ponyfill.mjs",
+      "require": "./dist/ponyfill.js"
+    }
+  },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup && node scripts/downlevel-es5.mjs dist/index.global.js dist/index.js dist/index.mjs dist/ponyfill.js dist/ponyfill.mjs && npm run verify:es5",
+    "verify:es5": "node scripts/verify-es5.mjs dist/index.global.js dist/index.js dist/index.mjs dist/ponyfill.js dist/ponyfill.mjs",
+    "lint": "tsc && node scripts/check-source.mjs",
+    "test": "vitest run",
+    "bench:vendor": "node bench/build-vendor.mjs",
+    "bench:serve": "node bench/serve.mjs",
+    "release:alpha": "git diff --quiet HEAD && npm whoami && npm run lint && npm test && npm run build && npm version prerelease --preid alpha && git push --follow-tags && npm publish --tag alpha",
+    "release:beta": "git diff --quiet HEAD && npm whoami && npm run lint && npm test && npm run build && npm version prerelease --preid beta && git push --follow-tags && npm publish --tag beta",
+    "release": "git diff --quiet HEAD && npm whoami && npm run lint && npm test && npm run build && npm version patch && git push --follow-tags && npm publish"
+  },
+  "devDependencies": {
+    "@swc/core": "^1.16.2",
+    "@types/node": "^22.10.2",
+    "@vitest/browser": "^3.0.0",
+    "esbuild": "^0.27.7",
+    "playwright": "^1.62.1",
+    "tsup": "^8.3.5",
+    "typescript": "^5.7.2",
+    "unfetch": "5.0.0",
+    "vitest": "^3.0.0",
+    "whatwg-fetch": "3.6.20"
+  }
+}
