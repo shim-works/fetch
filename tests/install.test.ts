@@ -1,0 +1,55 @@
+/**
+ * The two entries: `index` installs window.fetch only when it's missing, marked
+ * like spackle's members; `ponyfill` never touches globals. Each import gets its
+ * own query string so the module evaluates fresh.
+ */
+const w: any = window;
+const native = w.fetch;
+
+const withoutFetch = async (run: () => Promise<void>): Promise<void> => {
+  delete w.fetch;
+  try {
+    await run();
+  } finally {
+    w.fetch = native;
+  }
+};
+
+describe('install', () => {
+  it('install: installs when fetch missing', async () => {
+    await withoutFetch(async () => {
+      await import('../src/index.ts?missing');
+      expect(typeof w.fetch).toBe('function');
+      expect(w.fetch).not.toBe(native);
+    });
+  });
+
+  it('install: marked __polyfilled', async () => {
+    await withoutFetch(async () => {
+      await import('../src/index.ts?marked');
+      expect(w.fetch.__polyfilled).toBe(true);
+      expect(Object.keys(w).indexOf('fetch')).toBe(-1);
+      expect(w.fetch.name).toBe('fetch');
+    });
+  });
+
+  it('install: installed fetch works', async () => {
+    await withoutFetch(async () => {
+      await import('../src/index.ts?works');
+      expect(await (await w.fetch('/fx/text')).text()).toBe('hello fetch');
+    });
+  });
+
+  it('install: leaves native alone', async () => {
+    await import('../src/index.ts?present');
+    expect(w.fetch).toBe(native);
+  });
+
+  it('ponyfill: no globals', async () => {
+    await withoutFetch(async () => {
+      const mod: any = await import('../src/ponyfill.ts?p');
+      expect(w.fetch).toBe(undefined);
+      expect(typeof mod.fetch).toBe('function');
+    });
+  });
+});
