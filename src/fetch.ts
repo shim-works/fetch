@@ -395,7 +395,6 @@ function XhrResponse(this: any, xhr: XMLHttpRequest, requestUrl: string) {
  * an ArrayBuffer or a view of one (copied); a Blob (typed from its type, read
  * through a FileReader); URLSearchParams (form-urlencoded); anything else as
  * String(body).
- * Not yet: FormData bodies read as String(body), add when a TV app needs one.
  */
 export function Response(this: any, body?: any, init?: any) {
   const options = init || {};
@@ -723,7 +722,7 @@ responsePrototype.blob = function (): Promise<Blob> {
 /*
  * application/x-www-form-urlencoded bodies, as whatwg-fetch: '+' is a space,
  * names and values percent-decoded (a bad escape rejects, in the reaction).
- * Not yet: no multipart/form-data parsing, add when a TV app needs one.
+ * Not yet: multipart/form-data bodies.
  */
 responsePrototype.formData = function (): Promise<FormData> {
   const source: any = this._source;

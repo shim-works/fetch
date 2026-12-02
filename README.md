@@ -1,4 +1,4 @@
-<h1 align="center">@shim-works/fetch</h1>
+<h1 align="center">🎾<br />@shim-works/fetch</h1>
 
 <p align="center"><strong>A fetch polyfill for weak hardware.</strong></p>
 
@@ -8,14 +8,18 @@
 </p>
 
 <p align="center">
+  <a href="https://www.npmjs.com/package/@shim-works/fetch"><strong>npm</strong></a> &nbsp;·&nbsp;
+  <a href="https://github.com/shim-works/fetch">GitHub</a>
+</p>
+
+<p align="center">
   <a href="#-installation">Install</a> &nbsp;·&nbsp;
   <a href="#-hardware-validation">Real TV</a> &nbsp;·&nbsp;
   <a href="#-benchmarks">Benchmarks</a> &nbsp;·&nbsp;
+  <a href="#-feature-support">Features</a> &nbsp;·&nbsp;
   <a href="#%EF%B8%8F-migrating-from-whatwg-fetch-or-unfetch">Migrate</a> &nbsp;·&nbsp;
   <a href="#-project-status--notes">Status</a>
 </p>
-
-<p align="center"><sub>A SHIM WORKS project · Build what's missing</sub></p>
 
 <br />
 
@@ -29,19 +33,29 @@ TVs sold up to 2017 still ship engines with no `fetch`: an LG on webOS 3.5 runs 
 
 ## 📺 Hardware Validation
 
-> **2017 LG Smart TV · webOS 3.5 (Chrome 38)**. All results below are from the same physical TV, run from the [shimworks](https://github.com/shim-works) test site with a remote. Raw data: [`results/device/2026-12-02-lg-webos35-chrome38.json`](results/device/2026-12-02-lg-webos35-chrome38.json).
+> **2017 LG Smart TV · webOS 3.5 (Chrome 38)**. Results below are from the same physical TV (garbage collection from Chromium 41, see below), run from the [shimworks](https://github.com/shim-works) test site with a remote. Raw data: [`results/device/2026-12-02-lg-webos35-chrome38.json`](results/device/2026-12-02-lg-webos35-chrome38.json).
 
 ### The library's own cost
 
 Four TV-app scenarios through a fake `XMLHttpRequest` that is identical for every library, so only what the library does is timed.
 
-| Scenario | ours | unfetch | whatwg-fetch |
-|---|---:|---:|---:|
-| **Scrolling a rail** (200 sequential 7 KB pages, parsed, header read) | **326 ms** | 437 ms | 1,489 ms |
-| **Pressing play** (HLS manifest as text, DRM licence POST read with `arrayBuffer()`, 50 plays) | **109 ms** | can't run it (no `arrayBuffer()`) | 630 ms |
-| **Longest frame while scrolling** | **17 ms** | 17 ms | 67 ms |
+| Metric | whatwg-fetch | unfetch | @shim-works/fetch | Improvement |
+|---|---:|---:|---:|---:|
+| **Scrolling a rail** (200 pages) | 1,489 ms | 437 ms | **326 ms** | **4.6× faster** |
+| **Pressing play** (50 plays) | 630 ms | can't run it | **109 ms** | **5.8× faster** |
+| **Longest frame while scrolling** | 67 ms | 17 ms | **17 ms** | **3.9× shorter** |
+| **Main-thread work per request** | 7.4 ms | 2.2 ms | **1.6 ms** | **4.6× less** |
 
-That is about 1.6 ms of main-thread work per request for ours, 2.2 ms for unfetch and 7.4 ms for whatwg-fetch.
+<sub>*Improvement is against whatwg-fetch. unfetch has no `arrayBuffer()`, so it can't run the playback scenario.*</sub>
+
+### Garbage collection
+
+This TV's `performance.memory` reports a fixed value, so garbage can't be read on the device. The closest engine we can measure is Chromium 41, with V8's own GC log (2,000 passes, 4 requests in flight, see [Benchmarks](#-benchmarks)):
+
+| Metric | whatwg-fetch | unfetch | @shim-works/fetch | Improvement |
+|---|---:|---:|---:|---:|
+| **Garbage** | 155 MB | 89 MB | **73 MB** | **2.1× less** |
+| **GC pause time** | 149 ms | 104 ms | **12 ms** | **13× less** |
 
 ### Over the real network
 
@@ -57,7 +71,7 @@ So the honest summary: on a real TV this library is never the bottleneck, and it
 | whatwg-fetch | 157 | 84 | 54 |
 | unfetch | 25 | 13 | 257 |
 
-Ours passes more checks than whatwg-fetch in every section. The 46 failures on this TV are more than desktop Chromium and emulator show, and are being investigated. This TV's `performance.memory` reports a fixed value, so garbage and GC on real hardware are not measured here yet.
+Ours passes more checks than whatwg-fetch in every section. The 46 failures on this TV are more than desktop Chromium and emulator show, and are being investigated.
 
 <br />
 
@@ -322,7 +336,21 @@ or `import '@shim-works/fetch'` to install the globals. What changes: network er
 
 ---
 
-## 🧩 Supported surface
+## 🧩 Feature support
+
+| | whatwg-fetch | unfetch | @shim-works/fetch |
+|---|:---:|:---:|:---:|
+| `fetch()`, `text()`, `json()`, `blob()` | ✅ | ✅ | ✅ |
+| `Headers`, `Request`, `Response` classes | ✅ | ❌ | ✅ |
+| `arrayBuffer()` | ✅ | ❌ | ✅ |
+| `formData()` (url-encoded) | ✅ | ❌ | ✅ |
+| `signal` / abort | ✅ | ❌ | ✅ |
+| `bodyUsed`, `Response.error()`, `Response.redirect()` | ✅ | ❌ | ✅ |
+| Network errors and timeouts reject with `TypeError` | ✅ | ❌ | ✅ |
+| Spec checks passed (LG webOS 3.5 TV) | 157 | 25 | **199** |
+
+### Full surface
+
 
 ```js
 fetch(url | Request, { method, headers, body, credentials, cache, signal })
@@ -396,7 +424,7 @@ Native `fetch`, `Request`, `Response`, `Headers`, `AbortController` and `AbortSi
 
 | | |
 |---|---|
-| **Status** | Alpha. The API is the fetch standard's; internals are still being tuned. Not yet on npm. |
+| **Status** | Alpha. The API is the fetch standard's; internals are still being tuned. |
 | **Targets** | Chrome 38+ and Safari 7.1+, including the webviews in smart TVs and set-top boxes. Tested on Chromium 41–100 (emulator), Playwright Chromium and WebKit, and a 2017 LG webOS 3.5 TV (Chrome 38). |
 | **Spec compliance** | On web-platform-tests-derived checks, ours passes 214 to whatwg-fetch's 169 (Chromium) and 215 to 170 (WebKit). The one check whatwg-fetch passes and ours doesn't is the already-aborted timing, on purpose (see [Migrating](#from-whatwg-fetch)). |
 | **Known gaps** | Safari 7.1 has no `responseURL`, so `url` is the requested URL and `redirected` is `false`. Safari 7.1–8 have no `Symbol`, so `Headers` isn't iterable with `for...of` there (`keys()` and friends still work). The 46 spec failures on the LG TV are not yet explained. Old Safari has only been checked in Playwright WebKit, not on a real Safari 7.1–10 engine. |
