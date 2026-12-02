@@ -3,7 +3,7 @@
  * endpoint (spackle's polyfill-vs-native style). Fixture routes:
  * fixtures/endpoints.mjs, served by the vitest dev server.
  */
-import { fetch as polyfill, Headers as PolyHeaders } from '../src/fetch.js';
+import { fetch as polyfill, Headers as PolyHeaders, Request as PolyRequest, Response as PolyResponse } from '../src/fetch.js';
 
 /** Capture the XHR the polyfill makes, from inside send(). */
 const captureXhr = (): { xhr: any; restore: () => void } => {
@@ -21,6 +21,47 @@ const captureXhr = (): { xhr: any; restore: () => void } => {
 };
 
 const toArray = (it: any): any[] => (Array.isArray(it) ? it : Array.from(it));
+
+/*
+ * A stand-in XMLHttpRequest that loads with the given status and body, and
+ * records the URL it was opened with: real XHRs can't load file:// here.
+ */
+const withFakeXhr = async (status: number, body: string, run: (opened: string[]) => Promise<void>): Promise<void> => {
+  const opened: string[] = [];
+  function FakeXhr(this: any) {
+    this.readyState = 0;
+    this.status = 0;
+    this.statusText = '';
+    this.responseURL = '';
+    this.responseText = '';
+    this.response = '';
+    this.responseType = '';
+  }
+  FakeXhr.prototype.open = function (_method: string, url: string) {
+    opened.push(url);
+    this.readyState = 1;
+  };
+  FakeXhr.prototype.setRequestHeader = () => {};
+  FakeXhr.prototype.getResponseHeader = () => null;
+  FakeXhr.prototype.getAllResponseHeaders = () => '';
+  FakeXhr.prototype.abort = () => {};
+  FakeXhr.prototype.send = function (this: any) {
+    setTimeout(() => {
+      this.readyState = 4;
+      this.status = status;
+      this.responseText = this.response = body;
+      this.onload({ type: 'load' });
+    });
+  };
+  const w: any = window;
+  const real = w.XMLHttpRequest;
+  w.XMLHttpRequest = FakeXhr;
+  try {
+    await run(opened);
+  } finally {
+    w.XMLHttpRequest = real;
+  }
+};
 
 describe('fetch — polyfill vs native', () => {
   it('json: small body matches native', async () => {
@@ -198,5 +239,67 @@ describe('fetch — polyfill vs native', () => {
   it('method: defaults to GET, passes others through', async () => {
     expect((await (await polyfill('/fx/echo')).json()).method).toBe('GET');
     expect((await (await polyfill('/fx/echo', { method: 'PUT', body: 'x' })).json()).method).toBe('PUT');
+  });
+  // whatwg-fetch parity: what it does that its own spec checks don't cover.
+  describe('whatwg-fetch parity', () => {
+    it('file:// loads with status 0 resolve as 200, ok', async () => {
+      await withFakeXhr(0, '{"local":true}', async () => {
+        const r = await polyfill('file:///app/data.json');
+        expect(r.status).toBe(200);
+        expect(r.ok).toBe(true);
+        expect(await r.json()).toEqual({ local: true });
+      });
+    });
+
+    it('http loads with status 0 keep status 0', async () => {
+      await withFakeXhr(0, '', async () => {
+        const r = await polyfill('/fx/text');
+        expect(r.status).toBe(0);
+        expect(r.ok).toBe(false);
+      });
+    });
+
+    it("cache: 'no-store' / 'no-cache' bust GET and HEAD URLs with _=<time>", async () => {
+      await withFakeXhr(200, '', async (opened) => {
+        await polyfill('/fx/text', { cache: 'no-store' });
+        await polyfill('/fx/text?a=1&_=5&b=2', { cache: 'no-cache' });
+        await polyfill('/fx/text', { method: 'HEAD', cache: 'no-cache' });
+        await polyfill('/fx/echo', { method: 'POST', body: 'x', cache: 'no-store' });
+        await polyfill('/fx/text', { cache: 'default' });
+        expect(opened[0]).toMatch(/^\/fx\/text\?_=\d+$/);
+        expect(opened[1]).toMatch(/^\/fx\/text\?a=1&_=\d+&b=2$/);
+        expect(opened[1]).not.toContain('_=5&');
+        expect(opened[2]).toMatch(/^\/fx\/text\?_=\d+$/);
+        expect(opened[3]).toBe('/fx/echo');
+        expect(opened[4]).toBe('/fx/text');
+      });
+      // Busted as sent; Request.url stays as given (the spec), and request.cache is kept.
+      const request = new PolyRequest('/x?y=1', { cache: 'no-store' });
+      expect(request.url).toMatch(/\/x\?y=1$/);
+      expect(request.cache).toBe('no-store');
+      await withFakeXhr(200, '', async (opened) => {
+        await polyfill(request);
+        expect(opened[0]).toMatch(/\/x\?y=1&_=\d+$/);
+      });
+    });
+
+    it('Headers is iterable where Symbol exists', () => {
+      expect([...new PolyHeaders({ b: '2', a: '1' })]).toEqual([
+        ['a', '1'],
+        ['b', '2'],
+      ]);
+    });
+
+    it('fetch.polyfill is true', () => {
+      expect((polyfill as any).polyfill).toBe(true);
+    });
+
+    it('a FormData body is kept: formData() returns it, text() rejects', async () => {
+      const form = new FormData();
+      form.append('a', '1');
+      expect(await new PolyResponse(form).formData()).toBe(form);
+      expect(await new PolyRequest('/x', { method: 'POST', body: form }).formData()).toBe(form);
+      await expect(new PolyResponse(form).text()).rejects.toThrow(TypeError);
+    });
   });
 });

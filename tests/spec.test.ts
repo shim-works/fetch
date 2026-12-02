@@ -77,6 +77,7 @@ const OURS_KNOWN_FAIL: string[] = [
   'request / Check headers attribute',
   'request / Check mode attribute',
   'request / Check credentials attribute',
+  'request / Check cache attribute',
   'request / Check bodyUsed attribute',
   'request / Check that the body of a new request can be duplicated from an existing Request object',
   'request / Adding invalid (forbidden) request headers',

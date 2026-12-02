@@ -17,6 +17,11 @@
   212 of 295 against whatwg-fetch's 169 on Chromium, 213 against 170 on WebKit.
 - `keys()` / `values()` / `entries()` still return arrays, and now also step with `next()`, as
   whatwg-fetch's iterators. No extra garbage (measured).
+- whatwg-fetch's behaviour beyond the spec checks: a `file://` load with status 0 resolves as 200 (packaged
+  TV apps reading their own JSON); `cache: 'no-store'` / `'no-cache'` on a GET or HEAD adds `_=<time>` to the
+  URL as sent (`Request.url` stays as given, and `Request` has `cache`); `Headers` is iterable where the
+  engine has `Symbol`; `fetch.polyfill` is `true`; a FormData body is kept, `formData()` returns it and the
+  other readers reject. No cost in the churn test (measured, order swapped).
 - No closures per request: a request's state rides on its XHR and the handlers are shared, set once
   `open()` has run, and left in place on settle. `url` and `headers` on fetched responses are prototype
   getters, made when read. On Chromium 41 (emulator churn, medians of 5): 899 ms to about 620 ms, 76.2 MB

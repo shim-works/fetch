@@ -222,6 +222,11 @@ headersPrototype.entries = function (): Array<[string, string]> {
   return out;
 };
 
+/* for-of over the Headers itself, as whatwg-fetch, where the engine has Symbol (not Safari 7.1-8). */
+if (typeof Symbol === 'function' && Symbol.iterator) {
+  headersPrototype[Symbol.iterator] = headersPrototype.entries;
+}
+
 headersPrototype.forEach = function (callback: (value: string, name: string, headers: any) => void, thisArg?: any): void {
   const names: string[] = this._names();
   for (let i = 0; i < names.length; i++) {
@@ -301,6 +306,7 @@ export function Request(this: any, input: any, init?: any) {
   this.headers = headers;
   this.credentials = options.credentials || (source !== null ? source.credentials : 'same-origin');
   this.mode = options.mode || (source !== null ? source.mode : 'cors');
+  this.cache = options.cache || (source !== null ? source.cache : 'default');
   // The given signal (null drops the source Request's), the source Request's, or a fresh one where the engine has AbortController.
   const NativeAbortController = (window as any).AbortController;
   const givenSignal = options.signal !== undefined ? options.signal : source !== null ? source.signal : null;
@@ -334,7 +340,15 @@ export function Request(this: any, input: any, init?: any) {
  * or a Headers object. Same fields, same order, as Response's.
  */
 function XhrResponse(this: any, xhr: XMLHttpRequest, requestUrl: string) {
-  const status = xhr.status;
+  let status = xhr.status;
+  // As whatwg-fetch: a file:// load (a packaged TV app's own JSON) reports status 0; it loaded, so 200.
+  // Resolved first, so a relative URL inside a file:// app counts. Never reached for an http response.
+  if (status < 200 || status > 599) {
+    (anchor || (anchor = document.createElement('a'))).href = requestUrl;
+    if (anchor.protocol === 'file:') {
+      status = 200;
+    }
+  }
   this._source = xhr;
   this._requestUrl = requestUrl;
   this._headers = null;
@@ -382,6 +396,9 @@ export function Response(this: any, body?: any, init?: any) {
       response: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
       _shared: false,
     };
+  } else if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    // Kept as is, as whatwg-fetch: formData() hands it back, fetch() sends it (XHR writes the multipart).
+    holder = { responseType: 'formdata', responseText: '', response: body, _shared: false };
   } else if (body instanceof Blob) {
     holder = { responseType: 'blob', responseText: '', response: body, _shared: false };
     if (body.type !== '' && !headers.has('content-type')) {
@@ -479,6 +496,11 @@ responsePrototype.text = function (): Promise<string> {
   }
   if (responseType === 'blob') {
     return readBlob(source.response, true);
+  }
+  if (responseType === 'formdata') {
+    return Promise.resolve(new TypeError('Body: a FormData body reads only as formData()')).then((error: any) => {
+      throw error;
+    });
   }
   const bytes = new Uint8Array(source.response);
   const NativeTextDecoder = (window as any).TextDecoder;
@@ -593,6 +615,11 @@ responsePrototype.arrayBuffer = function (): Promise<ArrayBuffer> {
   if (responseType === 'blob') {
     return readBlob(source.response, false);
   }
+  if (responseType === 'formdata') {
+    return Promise.resolve(new TypeError('Body: a FormData body reads only as formData()')).then((error: any) => {
+      throw error;
+    });
+  }
   const text: string = source.responseText;
   const NativeTextEncoder = (window as any).TextEncoder;
   if (NativeTextEncoder) {
@@ -654,6 +681,11 @@ responsePrototype.blob = function (): Promise<Blob> {
     }
     this.bodyUsed = true;
   }
+  if (source.responseType === 'formdata') {
+    return Promise.resolve(new TypeError('Body: a FormData body reads only as formData()')).then((error: any) => {
+      throw error;
+    });
+  }
   const type = this.headers.get('content-type') || '';
   return Promise.resolve(new Blob([source.responseType === '' ? source.responseText : source.response], { type: type }));
 };
@@ -664,6 +696,16 @@ responsePrototype.blob = function (): Promise<Blob> {
  * Not yet: no multipart/form-data parsing, add when a TV app needs one.
  */
 responsePrototype.formData = function (): Promise<FormData> {
+  const source: any = this._source;
+  if (source.responseType === 'formdata') {
+    if (this.bodyUsed) {
+      return Promise.resolve().then(() => {
+        throw new TypeError('Body already read');
+      });
+    }
+    this.bodyUsed = true;
+    return Promise.resolve(source.response);
+  }
   return this.text().then((text: string) => {
     const form = new FormData();
     const pairs = text.split('&');
@@ -796,9 +838,35 @@ let pendingUrl: any = null;
 let pendingInit: any = null;
 
 const startRequest = (resolve: (value: any) => void, reject: (reason: any) => void): void => {
-  const url = pendingUrl;
+  let url = pendingUrl;
   const init = pendingInit;
   pendingUrl = pendingInit = null;
+  /*
+   * cache: 'no-store' / 'no-cache' on a GET or HEAD, as whatwg-fetch: XHR can't
+   * skip the HTTP cache, and TV browsers cache hard, so the URL gets a fresh
+   * _=<time> (an existing _= is replaced). Done here, as sent, so Request.url
+   * stays as given (the spec). An indexOf walk, no regex.
+   */
+  const cache = init.cache;
+  if (cache === 'no-store' || cache === 'no-cache') {
+    const upperMethod = init.method === undefined ? 'GET' : String(init.method).toUpperCase();
+    if (upperMethod === 'GET' || upperMethod === 'HEAD') {
+      const stamp = '_=' + new Date().getTime();
+      let at = url.indexOf('?_=');
+      if (at === -1) {
+        at = url.indexOf('&_=');
+      }
+      if (at === -1) {
+        url += (url.indexOf('?') === -1 ? '?' : '&') + stamp;
+      } else {
+        let end = url.indexOf('&', at + 1);
+        if (end === -1) {
+          end = url.length;
+        }
+        url = url.slice(0, at + 1) + stamp + url.slice(end);
+      }
+    }
+  }
   const xhr: any = new XMLHttpRequest();
   const signal = init.signal || null;
   xhr._resolve = resolve;
@@ -853,7 +921,14 @@ export const fetch = (input: any, options?: any): Promise<any> => {
   if (input instanceof Request) {
     const request: any = options ? new (Request as any)(input, options) : input;
     url = request.url;
-    init = { method: request.method, headers: request.headers, body: request._body, credentials: request.credentials, signal: request.signal };
+    init = {
+      method: request.method,
+      headers: request.headers,
+      body: request._body,
+      credentials: request.credentials,
+      cache: request.cache,
+      signal: request.signal,
+    };
   }
   /*
    * signal, as whatwg-fetch: aborting aborts the XHR and rejects (see onSettled).
@@ -891,3 +966,6 @@ export const fetch = (input: any, options?: any): Promise<any> => {
   pendingInit = init;
   return new Promise(startRequest);
 };
+
+/* As whatwg-fetch: a flag libraries check to tell a polyfilled fetch from a native one. */
+(fetch as any).polyfill = true;
