@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- The Body mixin on `Request` and `Response`: `bodyUsed`, a second read rejects with `TypeError`, `clone()` of
+  a read body throws; `Request` gets `text()` / `json()` / `arrayBuffer()` / `blob()`; `formData()` for
+  form-urlencoded bodies.
+- `Blob` and `URLSearchParams` bodies; `Content-Type` from the body for `Request` too.
+- `Response.error()`, `Response.redirect()`, `type` and `redirected` (prototype getters, no field per response).
+- `Headers`: `null` / non-object init, invalid names in `get` / `has` / `delete`, and values above U+00FF
+  throw. `Response`: a bad `statusText`, or a body with 204 / 205 / 304, throws.
+- `fetch()`: a `GET` or `HEAD` with a body rejects with `TypeError`.
+- `signal` on `fetch()` and `Request`, as whatwg-fetch: aborts the XHR, rejects with an `AbortError` (or the
+  signal's `reason`). Aborts no longer reject with `TypeError`. No `AbortController` included.
+- Spec checks (`bench/spec.js`): ours passes every check whatwg-fetch passes but one, on purpose (an
+  already-aborted signal rejects a microtask late, not in the executor: rejecting early froze Chromium 41).
+  212 of 295 against whatwg-fetch's 169 on Chromium, 213 against 170 on WebKit.
+- `keys()` / `values()` / `entries()` still return arrays, and now also step with `next()`, as
+  whatwg-fetch's iterators. No extra garbage (measured).
+- No closures per request: a request's state rides on its XHR and the handlers are shared, set once
+  `open()` has run, and left in place on settle. `url` and `headers` on fetched responses are prototype
+  getters, made when read. On Chromium 41 (emulator churn, medians of 5): 899 ms to about 620 ms, 76.2 MB
+  to 69.4 MB of garbage, GC pause 33 ms to 10.5 ms, and no full GC during the run.
+
 ## 0.1.0-alpha.0
 
 - First release. `fetch()` with unfetch 5's surface for Chrome 38+ / Safari 7.1+: installs only where the

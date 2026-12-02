@@ -175,10 +175,10 @@ No bundler? `dist/index.global.js` is an ES5 script for a `<script>` tag.
 
 ## 🧩 Supported surface
 
-unfetch's, plus the spec's constructors and `arrayBuffer()`:
+unfetch's, plus the spec's constructors, the Body mixin on both `Request` and `Response`, and `arrayBuffer()`:
 
 ```js
-fetch(url | Request, { method, headers, body, credentials })
+fetch(url | Request, { method, headers, body, credentials, signal })
 new Headers(init)  ·  new Request(url | Request, init)  ·  new Response(body, init)
 ```
 
@@ -191,33 +191,43 @@ new Headers(init)  ·  new Request(url | Request, init)  ·  new Response(body, 
 | `json()` | `Promise<any>`, rejects on a bad body |
 | `arrayBuffer()` | `Promise<ArrayBuffer>`: exact bytes for binary types, UTF-8 bytes for text types |
 | `blob()` | `Promise<Blob>`, typed from `Content-Type`, binary-correct |
-| `clone()` | a second response over the same body |
+| `formData()` | `Promise<FormData>` from an `application/x-www-form-urlencoded` body |
+| `bodyUsed` | `true` once a reader ran; a second read rejects with `TypeError` (a null body is never used) |
+| `clone()` | a second response over the same body; throws once the body was read |
+| `type` | `'default'` constructed; `'basic'` same-origin or `data:`, `'cors'` otherwise |
+| `redirected` | the final URL isn't the requested one (`false` where the engine has no `responseURL`) |
 | `headers.get(name)`, `has(name)` | case-insensitive; repeated names joined with `", "` |
 | `headers.keys()`, `entries()` | arrays, lower-case names, first-seen order |
 
 | Headers | Behaviour |
 |---|---|
-| `new Headers(init)` | from a record, `[name, value]` pairs or another `Headers`; bad names / values throw `TypeError` |
-| `get`, `has`, `append`, `set`, `delete`, `forEach` | as the spec; a response's headers are immutable |
+| `new Headers(init)` | from a record, `[name, value]` pairs or another `Headers`; `null`, a number or bad names / values throw `TypeError` |
+| `get`, `has`, `append`, `set`, `delete`, `forEach` | as the spec, invalid names throw; a response's headers are immutable |
 | `keys()`, `values()`, `entries()` | arrays (unfetch), not iterators; sorted, except a response's (first-seen order) |
 
 `new Request(url, init)` resolves the URL, normalises the method and keeps `headers`, `credentials`, `mode`
-and the body for `fetch()`; `clone()`. `new Response(body, init)` takes a string, `ArrayBuffer`, typed array
-or `null` body, `status` (200–599), `statusText` and `headers`, with the readers above. A fetched response
-is `instanceof Response`, its headers `instanceof Headers`.
+and the body for `fetch()`, with the readers above and `bodyUsed`; `clone()`. `new Response(body, init)` takes
+a string, `ArrayBuffer`, typed array, `Blob`, `URLSearchParams` or `null` body, `status` (200–599; a 204 /
+205 / 304 with a body throws), `statusText` and `headers`. Both set `Content-Type` from the body when none is
+given, as the spec. `Response.error()` and `Response.redirect(url, status)`. A fetched response is
+`instanceof Response`, its headers `instanceof Headers`.
 
 - `headers` in `fetch()` and `Request` may be a record, pairs or a `Headers`.
 - `credentials: 'include'` sends cookies cross-origin (`withCredentials`).
 - Network errors reject with `TypeError('Network request failed')`; HTTP error statuses resolve.
+- A `GET` or `HEAD` with a body rejects with `TypeError`, as the spec.
+- `signal`, as whatwg-fetch: aborting cancels the XHR and rejects with an `AbortError` (an `Error` so named;
+  the signal's `reason` where it has one). `AbortController` itself is not included, as whatwg-fetch: use the
+  engine's (Chrome 66+, Safari 12.1+) or a polyfill.
 
 Bodies are read as binary unless the `Content-Type` is `text/*`, or contains `json`, `xml`, `javascript` or
 `x-www-form-urlencoded`. A binary body served with a text type is decoded as text, so `arrayBuffer()` and
 `blob()` return its UTF-8 re-encoding, not the original bytes.
 
-**Not supported (yet):** `Request` body readers, `Blob` / `FormData` / `URLSearchParams` bodies in
-`new Response()`, `Response.error()` / `redirect()`, `bodyUsed`, `formData()`, streaming bodies,
-`AbortController` / `signal`, `mode`, `cache`, `redirect`, `referrer`, `integrity`, Safari 7.0 (no native
-`Promise`).
+**Not supported (yet):** `FormData` bodies in `new Response()` / `new Request()` (`fetch()` sends them),
+multipart `formData()`, streaming bodies (`body`), `AbortController` (the class; `signal` is supported), `cache`, `redirect`,
+`referrer`, `integrity`, the forbidden-header guard, read-only `Request` attributes, `Set-Cookie` kept apart,
+header value trimming, Safari 7.0 (no native `Promise`).
 
 <br />
 

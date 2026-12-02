@@ -3,7 +3,7 @@
  * endpoint (spackle's polyfill-vs-native style). Fixture routes:
  * fixtures/endpoints.mjs, served by the vitest dev server.
  */
-import { fetch as polyfill } from '../src/fetch.js';
+import { fetch as polyfill, Headers as PolyHeaders } from '../src/fetch.js';
 
 /** Capture the XHR the polyfill makes, from inside send(). */
 const captureXhr = (): { xhr: any; restore: () => void } => {
@@ -104,6 +104,24 @@ describe('fetch — polyfill vs native', () => {
     expect(r.headers.entries()).toEqual(r.headers.keys().map((k: string) => [k, r.headers.get(k)]));
   });
 
+  // Arrays, as unfetch, that also step like whatwg-fetch's iterators: .next() works, each call starts fresh.
+  it('headers: keys / values / entries step with next()', async () => {
+    const h = new PolyHeaders({ b: '2', a: '1' });
+    const entries = h.entries();
+    expect(entries.next()).toEqual({ value: ['a', '1'], done: false });
+    expect(entries.next()).toEqual({ value: ['b', '2'], done: false });
+    expect(entries.next()).toEqual({ value: undefined, done: true });
+    expect(h.values().next()).toEqual({ value: '1', done: false });
+    const fetched = (await polyfill('/fx/headers')).headers;
+    const first = fetched.keys();
+    first.next();
+    expect(fetched.keys().next().value).toBe(first[0]);
+    const indexes: string[] = [];
+    for (const i in first) indexes.push(i);
+    expect(indexes).toEqual(first.map((_: string, i: number) => String(i)));
+    expect([...first]).toEqual(first.slice());
+  });
+
   it('clone: both readable', async () => {
     const r = await polyfill('/fx/text');
     const c = r.clone();
@@ -154,14 +172,18 @@ describe('fetch — polyfill vs native', () => {
     }
   });
 
-  it('settle: handlers released', async () => {
+  // No closure per request: every request gets the same handler functions, and readystatechange stops at headers.
+  it('settle: shared handlers, readystatechange released', async () => {
     const cap = captureXhr();
     try {
       await polyfill('/fx/text');
-      expect(cap.xhr.onload).toBe(null);
-      expect(cap.xhr.onerror).toBe(null);
-      expect(cap.xhr.ontimeout).toBe(null);
-      expect(cap.xhr.onabort).toBe(null);
+      const first = cap.xhr;
+      await polyfill('/fx/text');
+      expect(cap.xhr).not.toBe(first);
+      expect(cap.xhr.onload).toBe(first.onload);
+      expect(cap.xhr.onerror).toBe(first.onload);
+      expect(cap.xhr.onabort).toBe(first.onload);
+      expect(cap.xhr.onreadystatechange).toBe(null);
     } finally {
       cap.restore();
     }

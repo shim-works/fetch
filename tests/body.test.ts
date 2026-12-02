@@ -1,10 +1,11 @@
 /**
  * Binary-safe bodies: arrayBuffer(), blob() with the response's type, and the
  * conversions between text and bytes, against native fetch on the same route.
- * The JS UTF-8 fallbacks (engines without TextEncoder/TextDecoder: Safari < 10.1)
- * are checked against the native codecs on hostile input.
+ * The inlined JS UTF-8 fallbacks (engines without TextEncoder/TextDecoder: Safari
+ * < 10.1) are checked against the native codecs on hostile input, through
+ * arrayBuffer() and text() with the natives hidden.
  */
-import { fetch as polyfill, encodeUtf8Js, decodeUtf8Js } from '../src/fetch.js';
+import { fetch as polyfill, Response as PolyResponse } from '../src/fetch.js';
 
 const bytes = async (p: Promise<ArrayBuffer>): Promise<number[]> => Array.from(new Uint8Array(await p));
 
@@ -37,7 +38,20 @@ describe('body — polyfill vs native', () => {
 
   it('arrayBuffer: no clone, no copy', async () => {
     const r = await polyfill('/fx/binary');
-    expect(await r.arrayBuffer()).toBe(await r.arrayBuffer());
+    expect(await r.arrayBuffer()).toBe(r._source.response);
+  });
+
+  it('bodyUsed: a body reads once, a null body never counts as read', async () => {
+    const r = await polyfill('/fx/text');
+    expect(r.bodyUsed).toBe(false);
+    expect(await r.text()).toBe('hello fetch');
+    expect(r.bodyUsed).toBe(true);
+    await expect(r.json()).rejects.toThrow(TypeError);
+    expect(() => r.clone()).toThrow(TypeError);
+    const empty = new (PolyResponse as any)();
+    expect(await empty.text()).toBe('');
+    expect(await empty.text()).toBe('');
+    expect(empty.bodyUsed).toBe(false);
   });
 
   it('text: binary route matches native (lossy decode)', async () => {
@@ -80,10 +94,27 @@ describe('body — polyfill vs native', () => {
 });
 
 describe('utf-8 fallbacks match TextEncoder / TextDecoder', () => {
+  /* Runs with window.TextEncoder / TextDecoder gone, as on Safari < 10.1. */
+  const withoutNativeCodecs = async <T>(run: () => Promise<T>): Promise<T> => {
+    const page = window as any;
+    const { TextEncoder: NativeEncoder, TextDecoder: NativeDecoder } = page;
+    page.TextEncoder = undefined;
+    page.TextDecoder = undefined;
+    try {
+      return await run();
+    } finally {
+      page.TextEncoder = NativeEncoder;
+      page.TextDecoder = NativeDecoder;
+    }
+  };
+  const encodeJs = async (text: string): Promise<number[]> =>
+    Array.from(new Uint8Array(await withoutNativeCodecs(() => new (PolyResponse as any)(text).arrayBuffer())));
+  const decodeJs = (input: Uint8Array): Promise<string> => withoutNativeCodecs(() => new (PolyResponse as any)(input).text());
+
   const strings = ['', 'ascii', 'héllo', '世界', '😀', '\ud800', 'a\udc00b', '\ud83d', '\ud83dx\ude00', 'end\ud800'];
   for (const s of strings) {
-    it('encode ' + JSON.stringify(s), () => {
-      expect(Array.from(encodeUtf8Js(s))).toEqual(Array.from(new TextEncoder().encode(s)));
+    it('encode ' + JSON.stringify(s), async () => {
+      expect(await encodeJs(s)).toEqual(Array.from(new TextEncoder().encode(s)));
     });
   }
 
@@ -105,14 +136,16 @@ describe('utf-8 fallbacks match TextEncoder / TextDecoder', () => {
     [0xf0, 0x9f, 0x41, 0x98, 0x80],
   ];
   for (const seq of sequences) {
-    it('decode ' + JSON.stringify(seq), () => {
-      expect(decodeUtf8Js(new Uint8Array(seq))).toBe(new TextDecoder().decode(new Uint8Array(seq)));
+    it('decode ' + JSON.stringify(seq), async () => {
+      expect(await decodeJs(new Uint8Array(seq))).toBe(new TextDecoder().decode(new Uint8Array(seq)));
     });
   }
 
-  it('decode every byte 0..255, twice over (chunk boundary)', () => {
+  it('decode every byte 0..255, twice over (chunk boundary)', async () => {
     const all = new Uint8Array(70000);
-    for (let i = 0; i < all.length; i++) all[i] = (i * 7) % 256;
-    expect(decodeUtf8Js(all)).toBe(new TextDecoder().decode(all));
+    for (let i = 0; i < all.length; i++) {
+      all[i] = (i * 7) % 256;
+    }
+    expect(await decodeJs(all)).toBe(new TextDecoder().decode(all));
   });
 });

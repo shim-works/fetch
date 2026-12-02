@@ -43,12 +43,26 @@ check(!/\btry\s*\{/.test(fetchSrc), 'hot path: try/catch in src/fetch.ts');
 check(!/(?:^|[=(,:!&|?{};]\s*)\/(?![*/])(?:[^/\\\n]|\\.)+\/[gimsuy]*/m.test(fetchSrc), 'hot path: regex literal in src/fetch.ts');
 check(!/\bRegExp\s*\(/.test(fetchSrc), 'hot path: RegExp() in src/fetch.ts');
 
+/* Style: every if / else / for / while body in braces, no one-line `if (x) return`. */
+check(
+  !/^\s*(?:\} )?(?:if|else if|for|while) \(.*\)\s*[^{\s].*;\s*$|^\s*(?:\} )?else (?!if\b)[^{\s]/m.test(fetchSrc),
+  'style: brace-less if / else / for / while body in src/fetch.ts',
+);
+
 /*
- * Inline, spackle's island rule: no module-level helper in src/fetch.ts. The
- * exports, and the two cold UTF-8 codecs (Safari < 10.1, mismatched reader only).
+ * Inline, spackle's island rule: no module-level helper in src/fetch.ts, only the
+ * exports and these, each measured (Chromium 41 churn, emulator, medians of 5,
+ * 2 Dec 2026). Old V8 allocates a function's scope on entry whenever any inner
+ * function reads its variables, so an inlined closure costs every call:
+ *   startRequest, onHeadersReceived, onSettled: as per-request closures,
+ *     +8.6 MB garbage, a full GC back, GC pause 10.5 -> 30.1 ms, +30% time.
+ *   readBlob: inside text() / arrayBuffer(), +4 MB garbage, though no blob is read.
+ *   iteratorNext: the one next() every keys / values / entries array shares;
+ *     set up per call instead, +4 MB.
+ * A new exception needs a measurement like these.
  */
 {
-  const allowed = ['isSupported', 'fetch', 'encodeUtf8Js', 'decodeUtf8Js'];
+  const allowed = ['isSupported', 'fetch', 'startRequest', 'onHeadersReceived', 'onSettled', 'readBlob', 'iteratorNext'];
   const helpers = [...fetchSrc.matchAll(/^(?:export )?(?:const|let|var) ([A-Za-z_$][\w$]*) = (?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*(?::[^=]*)?=>/gm)]
     .map((m) => m[1])
     .concat([...fetchSrc.matchAll(/^(?:export )?function ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]))

@@ -63,14 +63,7 @@ const ENGINE: Record<string, { native: string[]; ours: string[] }> = {
  * Listed so a new failure, or a gap that closes, shows up.
  */
 const OURS_KNOWN_FAIL: string[] = [
-  // Headers: no ByteString / null / non-object init checks, values not trimmed, set-cookie joined.
-  'headers / Create headers with null should throw',
-  'headers / Create headers with 1 should throw',
-  'headers / Passing null to Headers constructor',
-  'headers / Create headers giving bad header value as init argument',
-  'headers / Check headers get/delete/has/set with an invalid name (invalidĀ, {})',
-  'headers / Check headers set/append with an invalid value invalidĀ',
-  'headers / Two properties one of which has an invalid name / value throw',
+  // Headers: values not trimmed, set-cookie joined.
   'headers / Create headers with not normalized values',
   'headers / Check append method with not normalized values',
   'headers / Check set method with not normalized values',
@@ -78,18 +71,18 @@ const OURS_KNOWN_FAIL: string[] = [
   'headers / Headers iterator does not combine set-cookie headers',
   'headers / Headers iterator preserves per header ordering, but sorts keys alphabetically',
   'headers / Headers.prototype.append works for set-cookie',
-  // Request: plain writable data props, no header guard, no init validation, no body Content-Type.
+  // Request: plain writable data props, no header guard, no init validation, no body stream.
   'request / Check method attribute',
   'request / Check url attribute',
   'request / Check headers attribute',
   'request / Check mode attribute',
   'request / Check credentials attribute',
+  'request / Check bodyUsed attribute',
+  'request / Check that the body of a new request can be duplicated from an existing Request object',
   'request / Adding invalid (forbidden) request headers',
   'request / Adding invalid no-cors request headers',
   'request / Check that request constructor is filtering headers provided as init parameter',
   'request / Check that no-cors request constructor is filtering headers provided as init parameter',
-  'request / Request should get its content-type from the body if none is provided',
-  'request / Default Content-Type for Request with empty / buffer source / string body',
   'request / Request() with a forbidden method (CONNECT, TRACE, TRACK, any case) must throw',
   "request / RequestInit's window is not null",
   'request / Input URL is not valid',
@@ -107,18 +100,19 @@ const OURS_KNOWN_FAIL: string[] = [
   'request / Bad credentials init parameter value',
   'request / Bad cache init parameter value',
   'request / Bad redirect init parameter value',
-  // Response: Blob / FormData / URLSearchParams bodies (README: not supported), no statusText / null-body-status checks.
-  "response / Initialize Response's body with application/octet-binary",
+  // Response: FormData bodies (README: not supported), no body stream, redirect() URLs resolved by an anchor (no parse errors).
   "response / Initialize Response's body with multipart/form-data",
-  "response / Initialize Response's body with application/x-www-form-urlencoded;charset=UTF-8",
-  'response / Default Content-Type for Response with Blob body (no type, empty type, set type)',
-  'response / Default Content-Type for Response with URLSearchParams body',
-  "response / Throws TypeError when responseInit's statusText is \\n or Ā",
-  'response / Throws TypeError when building a response with body and a body status of 204, 205, 304',
+  'response / Check response returned by static method error()',
+  'response / Check error returned when giving invalid url to redirect()',
   // fetch(): no Request validation up front, so XHR's errors (or none) come through.
-  'fetch / Fetch with HEAD with body',
   'fetch / fetch() with an invalid URL rejects with TypeError',
   'fetch / fetch() with a forbidden method rejects with TypeError',
+  // abort, as whatwg-fetch: the Request keeps the given signal (no following signal), the body readers don't
+  // see an abort, and an already-aborted signal rejects a microtask late (a reaction, for Chromium 41).
+  'abort / Signal on request object',
+  'abort / Already aborted signal rejects immediately',
+  'abort / response.text() rejects if already aborted',
+  'abort / Call text() twice on aborted response',
 ];
 
 describe('spec.js', () => {
