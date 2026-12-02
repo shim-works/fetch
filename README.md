@@ -71,7 +71,7 @@ So the honest summary: on a real TV this library is never the bottleneck, and it
 | whatwg-fetch | 157 | 84 | 54 |
 | unfetch | 25 | 13 | 257 |
 
-Ours passes more checks than whatwg-fetch in every section. The 46 failures on this TV are more than desktop Chromium and emulator show, and are being investigated.
+Ours passes more checks than whatwg-fetch in every section. The 46 failures on this TV are more than desktop Chromium and the emulator show, and are being investigated.
 
 <br />
 
@@ -105,7 +105,7 @@ Handlers are dropped as soon as a request settles. Timeouts and aborts reject. A
 
 ## 📊 Benchmarks
 
-Evaluated against unfetch and whatwg-fetch in [emulator](https://github.com/shim-works) on **real Chromium 41, 45, 50, 56, 61 and 100**. These tests isolate the polyfill's own cost and allow repeatable comparisons across old engines.
+Evaluated against unfetch and whatwg-fetch in an emulator running **real Chromium 41, 45, 50, 56, 61 and 100**. These tests isolate the polyfill's own cost and allow repeatable comparisons across old engines.
 
 | | vs unfetch | vs whatwg-fetch |
 |---|---|---|
@@ -133,7 +133,7 @@ Churn is the stress case: 2,000 passes of every workload, 4 requests in flight, 
 <summary><strong>Full results</strong> (every test, every engine)</summary>
 
 <!-- BENCH:START -->
-Measured in emulator on 2026-12-02: real Chromium 41, 45, 50, 56, 61 and 100, a fresh browser per job, 64 MB JavaScript heap, 80% of one CPU core, two runs per test with the library order swapped (medians). Garbage and GC pauses come from V8's own `--trace-gc` log. Raw data: [`results/agentic/2026-12-02/`](results/agentic/2026-12-02/).
+Measured in the emulator on 2026-12-02: real Chromium 41, 45, 50, 56, 61 and 100, a fresh browser per job, 64 MB JavaScript heap, 80% of one CPU core, two runs per test with the library order swapped (medians). Garbage and GC pauses come from V8's own `--trace-gc` log. Raw data: [`results/agentic/2026-12-02/`](results/agentic/2026-12-02/).
 
 ### 🔥 Churn: the library's own cost
 
@@ -397,12 +397,12 @@ new Headers(init)  ·  new Request(url | Request, init)  ·  new Response(body, 
 ## 🧪 How it was tested
 
 - **Unit tests:** `npm test`. Real browsers (Playwright Chromium + WebKit), polyfill and native side by side on the same fixture endpoints, a parity suite against unfetch 5, and checks ported from web-platform-tests (`fetch/api/`).
-- **Old engines:** [emulator](https://github.com/shim-works) runs real Chromium builds from 41 up inside old Electron releases, a fresh browser per job, 64 MB heap, 80% of one core, and V8's own GC log lined up with the page's marks.
+- **Old engines:** an emulator runs real Chromium builds from 41 up inside old Electron releases, a fresh browser per job, 64 MB heap, 80% of one core, and V8's own GC log lined up with the page's marks.
 - **A real TV:** the shimworks test site runs the spec checks and four TV-app scenarios with a remote, one library per page load (see [Hardware Validation](#-hardware-validation)).
 
 ```sh
 npm run bench:vendor && npm run bench:serve          # http://localhost:8097/agentic-test
-# from emulator:
+# from the emulator:
 node scripts/crawl.js --base http://localhost:8097 \
   --libs fetch,unfetch,whatwg-fetch \
   --tests verify,speed,stress,churn,binary,features,abort-before,retention,speed-net,stress-net \

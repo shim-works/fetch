@@ -47,4 +47,4 @@ First public alpha. Tested on Chromium 41–100 (emulator), Playwright Chromium 
 - `json()` parses in a promise reaction: on Chromium 41 a promise rejected before it has a handler froze
   the renderer.
 - Built files are ES5 and load with no `Symbol` (Safari 7.1/8), both checked on every build.
-- Benchmarked in emulator against unfetch 5.0.0 and whatwg-fetch 3.6.20 on Chromium 41–100.
+- Benchmarked in an emulator against unfetch 5.0.0 and whatwg-fetch 3.6.20 on Chromium 41–100.
