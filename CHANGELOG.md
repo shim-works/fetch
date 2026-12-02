@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.0 (2026-12-03)
+
+First public alpha. Tested on Chromium 41–100 (emulator), Playwright Chromium and WebKit, and a 2017 LG webOS 3.5 TV (Chrome 38); 46 spec failures on that TV are still being investigated.
 
 - The Body mixin on `Request` and `Response`: `bodyUsed`, a second read rejects with `TypeError`, `clone()` of
   a read body throws; `Request` gets `text()` / `json()` / `arrayBuffer()` / `blob()`; `formData()` for

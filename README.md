@@ -3,21 +3,120 @@
 <p align="center"><strong>A fetch polyfill for weak hardware.</strong></p>
 
 <p align="center">
-  unfetch's surface, built for smart TVs, set-top boxes and other resource-constrained devices.
+  The fetch API, with whatwg-fetch's behaviour, built for smart TVs, set-top boxes and other resource-constrained devices.
   Chrome 38+ / Safari 7.1+. No dependencies, no other polyfill required.
 </p>
 
+<p align="center">
+  <a href="#-installation">Install</a> &nbsp;·&nbsp;
+  <a href="#-hardware-validation">Real TV</a> &nbsp;·&nbsp;
+  <a href="#-benchmarks">Benchmarks</a> &nbsp;·&nbsp;
+  <a href="#%EF%B8%8F-migrating-from-whatwg-fetch-or-unfetch">Migrate</a> &nbsp;·&nbsp;
+  <a href="#-project-status--notes">Status</a>
+</p>
+
+<p align="center"><sub>A SHIM WORKS project · Build what's missing</sub></p>
+
 <br />
 
-Part of the [Spackle](https://github.com/shim-works/spackle) family: one self-contained island, measured on
-the engines it's for. Where those engines have no `fetch`, it installs one that makes as little garbage as
-the job allows. Where they have one, it steps aside.
+TVs sold up to 2017 still ship engines with no `fetch`: an LG on webOS 3.5 runs Chrome 38. The usual polyfills work there, but they pay for it on every request: objects, closures, timers and Blob reads the collector then has to clean up on a slow CPU.
+
+`@shim-works/fetch` gives those engines the full fetch API (`fetch`, `Headers`, `Request`, `Response`, `signal`) with whatwg-fetch's behaviour, and does as little work per request as the job allows. Where the engine has its own `fetch`, it steps aside.
+
+<br />
+
+---
+
+## 📺 Hardware Validation
+
+> **2017 LG Smart TV · webOS 3.5 (Chrome 38)**. All results below are from the same physical TV, run from the [shimworks](https://github.com/shim-works) test site with a remote. Raw data: [`results/device/2026-12-02-lg-webos35-chrome38.json`](results/device/2026-12-02-lg-webos35-chrome38.json).
+
+### The library's own cost
+
+Four TV-app scenarios through a fake `XMLHttpRequest` that is identical for every library, so only what the library does is timed.
+
+| Scenario | ours | unfetch | whatwg-fetch |
+|---|---:|---:|---:|
+| **Scrolling a rail** (200 sequential 7 KB pages, parsed, header read) | **326 ms** | 437 ms | 1,489 ms |
+| **Pressing play** (HLS manifest as text, DRM licence POST read with `arrayBuffer()`, 50 plays) | **109 ms** | can't run it (no `arrayBuffer()`) | 630 ms |
+| **Longest frame while scrolling** | **17 ms** | 17 ms | 67 ms |
+
+That is about 1.6 ms of main-thread work per request for ours, 2.2 ms for unfetch and 7.4 ms for whatwg-fetch.
+
+### Over the real network
+
+The same scenarios against a real server (through a tunnel, so internet latency included): **all three are level, within about 5%**. Scrolling took 28.3 s (ours), 28.4 s (unfetch) and 29.6 s (whatwg-fetch). The network dominates; the library's milliseconds don't show in total time.
+
+So the honest summary: on a real TV this library is never the bottleneck, and it leaves more of each frame for the app. It won't make your network faster.
+
+### Spec checks on the device
+
+| | Pass | Fail | Not implemented |
+|---|---:|---:|---:|
+| **ours** | **199** | 46 | 50 |
+| whatwg-fetch | 157 | 84 | 54 |
+| unfetch | 25 | 13 | 257 |
+
+Ours passes more checks than whatwg-fetch in every section. The 46 failures on this TV are more than desktop Chromium and emulator show, and are being investigated. This TV's `performance.memory` reports a fixed value, so garbage and GC on real hardware are not measured here yet.
+
+<br />
+
+---
+
+## 🤔 Why @shim-works/fetch?
+
+On a 2015-era TV engine, every allocation is work for a collector that stops the world to do it. The two usual polyfills both pay per request:
+
+- **whatwg-fetch** builds a `Request`, a `Headers` and a `Response` per call, reads every body as a `Blob` through a `FileReader`, parses every response header, and waits an extra `setTimeout(0)` before resolving. That buys exact bytes for any body and code that is easy to read; on a weak CPU it costs time and garbage.
+- **unfetch** is lean, but builds 2 objects and 7 closures per response, lower-cases and regex-scans the whole header block on every response, and has no `Headers`, `Request`, `Response`, `arrayBuffer()` or abort.
+
+### 1. One object per response
+
+Methods live on prototypes. Request state lives on the XHR, and the XHR handlers are shared functions, so a request creates no closures. Putting the closures back measured +8.6 MB of garbage, a full GC and 3× the GC pause on Chromium 41.
+
+### 2. Only do what's asked
+
+- **Headers are parsed lazily.** `get`/`has` go straight to the XHR; `keys()`/`entries()` scan the raw block once, with `indexOf`, no regex.
+- **Text bodies are read as text.** `text()` and `json()` read `responseText`: no Blob, no FileReader, no extra copy.
+- **Binary bodies are read as binary.** The `Content-Type` decides, before the body arrives, whether the XHR reads an `ArrayBuffer`; `arrayBuffer()` hands it over without copying.
+- **No timers.** It resolves on the XHR's `load`.
+
+### 3. Nothing left hanging
+
+Handlers are dropped as soon as a request settles. Timeouts and aborts reject. An already-aborted signal rejects without freezing Chromium 41 (whatwg-fetch's rejection inside the `Promise` executor freezes that renderer).
 
 <br />
 
 ---
 
 ## 📊 Benchmarks
+
+Evaluated against unfetch and whatwg-fetch in [emulator](https://github.com/shim-works) on **real Chromium 41, 45, 50, 56, 61 and 100**. These tests isolate the polyfill's own cost and allow repeatable comparisons across old engines.
+
+| | vs unfetch | vs whatwg-fetch |
+|---|---|---|
+| **Churn time** | 1.1–1.8× less | 21–77× less |
+| **Churn garbage** | 1.1–1.8× less | 1.9–3.8× less |
+| **Churn GC pause** | 1.8–15× less | 7–75× less |
+| **Features** (signals, `Request`, cache) | can't run it | 12–68× faster |
+| **Binary bodies** | can't run it | 5–7× faster |
+| **Real network** | level | 1.4–2.1× faster |
+
+### Benchmark methodology
+
+Churn is the stress case: 2,000 passes of every workload, 4 requests in flight, through a fake `XMLHttpRequest`. It measures what each library adds around the XHR, not whole-application performance.
+
+| Setting | Value |
+|---|---|
+| Engines | Chromium 41, 45, 50, 56, 61, 100 (emulator) |
+| Browser | A fresh one per job |
+| Heap | 64 MB |
+| CPU | 80% of one core |
+| Runs | Two per test, library order swapped (medians) |
+| GC measurement | V8's own `--trace-gc` log |
+
+<details>
+<summary><strong>Full results</strong> (every test, every engine)</summary>
 
 <!-- BENCH:START -->
 Measured in emulator on 2026-12-02: real Chromium 41, 45, 50, 56, 61 and 100, a fresh browser per job, 64 MB JavaScript heap, 80% of one CPU core, two runs per test with the library order swapped (medians). Garbage and GC pauses come from V8's own `--trace-gc` log. Raw data: [`results/agentic/2026-12-02/`](results/agentic/2026-12-02/).
@@ -153,32 +252,7 @@ Ours and unfetch are level within network noise; whatwg-fetch is about 2× slowe
 | whatwg-fetch | 2 | `headers.keys()` / `entries()` are iterators, not unfetch's arrays |
 <!-- BENCH:END -->
 
-<br />
-
----
-
-## 🤔 Why?
-
-On a 2015-era TV engine, every allocation is work for a collector that stops the world to do it. The two
-usual polyfills both pay per request:
-
-- **whatwg-fetch** builds a `Request`, a `Headers` and a `Response` per call, reads every body as a `Blob`
-  through a `FileReader`, parses every response header with regex/split/trim twice, and waits an extra
-  `setTimeout(0)` before resolving.
-- **unfetch** is lean, but builds 2 objects and 7 closures per response (again per `clone()`),
-  and lower-cases and regex-scans the whole header block on every response, read or not.
-
-`@shim-works/fetch` keeps unfetch's surface and cuts the rest:
-
-- **One object per response.** Methods live on prototypes.
-- **Headers parsed lazily, once.** `get`/`has` go straight to the XHR; `keys()`/`entries()` scan the raw
-  block on first call with `indexOf`, no regex.
-- **Text bodies.** `text()` and `json()` read `responseText`: no Blob, no FileReader, no extra copy.
-- **Binary bodies.** The `Content-Type` decides, before the body arrives, whether the XHR reads it as an
-  `ArrayBuffer`; `arrayBuffer()` hands that buffer over without copying (unless the response was cloned).
-- **No timers.** It resolves on the XHR's `load`.
-- **Nothing left hanging.** Handlers are dropped as soon as a request settles; timeouts and aborts reject
-  (unfetch never settles on those).
+</details>
 
 <br />
 
@@ -190,14 +264,14 @@ usual polyfills both pay per request:
 npm install @shim-works/fetch
 ```
 
-Import it once, first, in your app's entry file:
+Import it once, **first**, in your app's entry file:
 
 ```js
 import '@shim-works/fetch';
+import App from './App';
 ```
 
-It installs `window.fetch`, `Headers`, `Request` and `Response` only where the engine has no `fetch` (Chrome < 42, Safari < 10.1). A native `fetch` is
-never replaced or wrapped.
+It installs `window.fetch`, `Headers`, `Request` and `Response` only where the engine has no `fetch` (Chrome < 42, Safari < 10.1). A native `fetch` is never replaced or wrapped.
 
 Want the function without touching globals?
 
@@ -211,61 +285,82 @@ No bundler? `dist/index.global.js` is an ES5 script for a `<script>` tag.
 
 ---
 
+## ⚙️ Migrating from whatwg-fetch or unfetch
+
+Run one fetch polyfill, not two: whichever loads last installs its own.
+
+### From whatwg-fetch
+
+```sh
+npm uninstall whatwg-fetch
+npm install @shim-works/fetch
+```
+
+```diff
+- import 'whatwg-fetch';
++ import '@shim-works/fetch';
+```
+
+What you might notice:
+
+- `headers.keys()`, `values()` and `entries()` return arrays that also have `next()`. `for...of` and `next()` work as before; `Array.isArray` now says `true`.
+- An already-aborted signal rejects one microtask later than whatwg-fetch (same `AbortError`). Only code that races microtasks can tell.
+- A binary body served with a text `Content-Type` is decoded as text, so `arrayBuffer()` returns its UTF-8 bytes, not the original ones. Serve binary with a binary type.
+
+### From unfetch
+
+```diff
+- import fetch from 'unfetch';
++ import { fetch } from '@shim-works/fetch/ponyfill';
+```
+
+or `import '@shim-works/fetch'` to install the globals. What changes: network errors reject with `TypeError('Network request failed')` instead of the raw `ProgressEvent`, and timeouts and aborts reject instead of never settling.
+
+> **Note:** like every polyfill, this handles the **API**, not syntax. Ship ES5 to old engines: your own code still needs transpiling with Babel, SWC or Vite. For `AbortController` itself, use the engine's (Chrome 66+, Safari 12.1+) or a polyfill; `signal` works with anything that has `aborted`, `reason` and `addEventListener`.
+
+<br />
+
+---
+
 ## 🧩 Supported surface
 
-unfetch's, plus the spec's constructors, the Body mixin on both `Request` and `Response`, and `arrayBuffer()`:
-
 ```js
-fetch(url | Request, { method, headers, body, credentials, signal })
+fetch(url | Request, { method, headers, body, credentials, cache, signal })
 new Headers(init)  ·  new Request(url | Request, init)  ·  new Response(body, init)
 ```
 
 | Response member | Behaviour |
 |---|---|
 | `ok` | `status` is 2xx |
-| `status`, `statusText` | from the XHR |
+| `status`, `statusText` | from the XHR; a `file://` response reports 200, as whatwg-fetch |
 | `url` | the final URL after redirects; the requested URL where the engine has no `responseURL` (Safari 7.1) |
 | `text()` | `Promise<string>` |
 | `json()` | `Promise<any>`, rejects on a bad body |
 | `arrayBuffer()` | `Promise<ArrayBuffer>`: exact bytes for binary types, UTF-8 bytes for text types |
 | `blob()` | `Promise<Blob>`, typed from `Content-Type`, binary-correct |
-| `formData()` | `Promise<FormData>` from an `application/x-www-form-urlencoded` body |
+| `formData()` | `Promise<FormData>` from an `application/x-www-form-urlencoded` body, or the `FormData` a response was constructed with |
 | `bodyUsed` | `true` once a reader ran; a second read rejects with `TypeError` (a null body is never used) |
 | `clone()` | a second response over the same body; throws once the body was read |
-| `type` | `'default'` constructed; `'basic'` same-origin or `data:`, `'cors'` otherwise |
+| `type` | `'default'` constructed; `'basic'` same-origin or `data:`, `'cors'` otherwise; `'error'` from `Response.error()` |
 | `redirected` | the final URL isn't the requested one (`false` where the engine has no `responseURL`) |
-| `headers.get(name)`, `has(name)` | case-insensitive; repeated names joined with `", "` |
-| `headers.keys()`, `entries()` | arrays, lower-case names, first-seen order |
+| `headers` | a `Headers`, read from the XHR on first use |
 
 | Headers | Behaviour |
 |---|---|
 | `new Headers(init)` | from a record, `[name, value]` pairs or another `Headers`; `null`, a number or bad names / values throw `TypeError` |
 | `get`, `has`, `append`, `set`, `delete`, `forEach` | as the spec, invalid names throw; a response's headers are immutable |
-| `keys()`, `values()`, `entries()` | arrays (unfetch), not iterators; sorted, except a response's (first-seen order) |
+| `keys()`, `values()`, `entries()` | arrays that also step with `next()`; sorted, except a response's (first-seen order). `Headers` is iterable where the engine has `Symbol` |
 
-`new Request(url, init)` resolves the URL, normalises the method and keeps `headers`, `credentials`, `mode`
-and the body for `fetch()`, with the readers above and `bodyUsed`; `clone()`. `new Response(body, init)` takes
-a string, `ArrayBuffer`, typed array, `Blob`, `URLSearchParams` or `null` body, `status` (200–599; a 204 /
-205 / 304 with a body throws), `statusText` and `headers`. Both set `Content-Type` from the body when none is
-given, as the spec. `Response.error()` and `Response.redirect(url, status)`. A fetched response is
-`instanceof Response`, its headers `instanceof Headers`.
+`new Request(url, init)` resolves the URL, normalises the method and keeps `headers`, `credentials`, `mode`, `cache`, `referrer`, `signal` and the body, with the readers above and `bodyUsed`; `clone()`. `new Response(body, init)` takes a string, `ArrayBuffer`, typed array, `Blob`, `URLSearchParams`, `FormData` or `null` body, `status` (200–599; a 204 / 205 / 304 with a body throws), `statusText` and `headers`. Both set `Content-Type` from the body when none is given, as the spec. `Response.error()` and `Response.redirect(url, status)`. A fetched response is `instanceof Response`, its headers `instanceof Headers`. `fetch.polyfill` is `true`, as whatwg-fetch.
 
 - `headers` in `fetch()` and `Request` may be a record, pairs or a `Headers`.
 - `credentials: 'include'` sends cookies cross-origin (`withCredentials`).
+- `cache: 'no-store'` or `'no-cache'` on a `GET`/`HEAD` adds a `_=<time>` query to bust the cache, as whatwg-fetch. Other modes are kept on the `Request` and otherwise ignored.
 - Network errors reject with `TypeError('Network request failed')`; HTTP error statuses resolve.
 - A `GET` or `HEAD` with a body rejects with `TypeError`, as the spec.
-- `signal`, as whatwg-fetch: aborting cancels the XHR and rejects with an `AbortError` (an `Error` so named;
-  the signal's `reason` where it has one). `AbortController` itself is not included, as whatwg-fetch: use the
-  engine's (Chrome 66+, Safari 12.1+) or a polyfill.
+- `signal`: aborting cancels the XHR and rejects with the signal's `reason`, or an `AbortError` (a `DOMException` where the engine can construct one, else an `Error` so named).
 
-Bodies are read as binary unless the `Content-Type` is `text/*`, or contains `json`, `xml`, `javascript` or
-`x-www-form-urlencoded`. A binary body served with a text type is decoded as text, so `arrayBuffer()` and
-`blob()` return its UTF-8 re-encoding, not the original bytes.
-
-**Not supported (yet):** `FormData` bodies in `new Response()` / `new Request()` (`fetch()` sends them),
-multipart `formData()`, streaming bodies (`body`), `AbortController` (the class; `signal` is supported), `cache`, `redirect`,
-`referrer`, `integrity`, the forbidden-header guard, read-only `Request` attributes, `Set-Cookie` kept apart,
-header value trimming, Safari 7.0 (no native `Promise`).
+**Not supported (yet):** `FormData` bodies in `new Request()` (`fetch()` sends them), multipart `formData()`, streaming bodies (`body`), the `AbortController` class, `redirect`, `integrity`, the forbidden-header guard, read-only `Request` attributes, `Set-Cookie` kept apart, header value trimming, Safari 7.0 (no native `Promise`).
 
 <br />
 
@@ -273,44 +368,43 @@ header value trimming, Safari 7.0 (no native `Promise`).
 
 ## 🧪 How it was tested
 
-- **Unit tests:** `npm test`. Real browsers (Playwright Chromium + WebKit), polyfill and native side by side
-  on the same fixture endpoints, plus a parity suite against unfetch 5 itself.
-- **Old engines:** [emulator](https://github.com/shim-works) runs real Chromium builds from 41 up inside old
-  Electron releases. Its crawler launches a fresh browser per job with a 64 MB JavaScript heap, 80% of one
-  CPU core, and V8's own GC log, then lines the log up with the page's marks.
+- **Unit tests:** `npm test`. Real browsers (Playwright Chromium + WebKit), polyfill and native side by side on the same fixture endpoints, a parity suite against unfetch 5, and checks ported from web-platform-tests (`fetch/api/`).
+- **Old engines:** [emulator](https://github.com/shim-works) runs real Chromium builds from 41 up inside old Electron releases, a fresh browser per job, 64 MB heap, 80% of one core, and V8's own GC log lined up with the page's marks.
+- **A real TV:** the shimworks test site runs the spec checks and four TV-app scenarios with a remote, one library per page load (see [Hardware Validation](#-hardware-validation)).
 
 ```sh
 npm run bench:vendor && npm run bench:serve          # http://localhost:8097/agentic-test
 # from emulator:
 node scripts/crawl.js --base http://localhost:8097 \
   --libs fetch,unfetch,whatwg-fetch \
-  --tests verify,speed,stress,churn,binary,retention,speed-net,stress-net \
+  --tests verify,speed,stress,churn,binary,features,abort-before,retention,speed-net,stress-net \
   --out <repo>/results/agentic/<date>
 ```
 
 Two layers, because a real request takes milliseconds and the library's own work takes microseconds:
 
-- **Isolated** (`speed`, `stress`, `churn`, `binary`, `retention`): a fake `XMLHttpRequest`, identical for every
-  library, serving the same bytes as the server. Measures only what each library does around the XHR.
-  For `responseType: 'blob'` it hands out a `slice()` of a per-route Blob, as a real XHR hands out a
-  Blob over bytes already in blob storage.
-- **Real network** (`speed-net`, `stress-net`): against the local server, to show the gap survives a real
-  XHR. Add `--libs native` to compare with the engine's own `fetch` where it has one.
+- **Isolated** (`speed`, `stress`, `churn`, `binary`, `features`, `abort-before`, `retention`): a fake `XMLHttpRequest`, identical for every library, serving the same bytes as the server.
+- **Real network** (`speed-net`, `stress-net`): against the local server, to show the gap survives a real XHR. Add `--libs native` to compare with the engine's own `fetch`.
 
-Native `fetch`, `Request`, `Response`, `Headers`, `AbortController` and `AbortSignal` are deleted before
-each library loads, so every engine runs the polyfill.
-
-`verify` is the on-device check list (`bench/verify.js`). Open
-`/frame.html?test=verify&lib=fetch` on a real TV or BrowserStack to run it on Chrome 38 / Safari 7.1;
-opened directly, it lists PASS / FAIL per check on the page.
-
-Not yet run on Chrome 38, Safari 7.1 or a real TV: emulator starts at Chromium 41. The built files are
-checked to load and install with no `Symbol` (as on Safari 7.1/8) by `scripts/check-no-symbol.mjs`.
+Native `fetch`, `Request`, `Response`, `Headers`, `AbortController` and `AbortSignal` are deleted before each library loads, so every engine runs the polyfill. The built files are checked to load and install with no `Symbol` (as on Safari 7.1/8) by `scripts/check-no-symbol.mjs`.
 
 <br />
 
 ---
 
-## License
+## 📝 Project Status & Notes
 
-MIT
+| | |
+|---|---|
+| **Status** | Alpha. The API is the fetch standard's; internals are still being tuned. Not yet on npm. |
+| **Targets** | Chrome 38+ and Safari 7.1+, including the webviews in smart TVs and set-top boxes. Tested on Chromium 41–100 (emulator), Playwright Chromium and WebKit, and a 2017 LG webOS 3.5 TV (Chrome 38). |
+| **Spec compliance** | On web-platform-tests-derived checks, ours passes 214 to whatwg-fetch's 169 (Chromium) and 215 to 170 (WebKit). The one check whatwg-fetch passes and ours doesn't is the already-aborted timing, on purpose (see [Migrating](#from-whatwg-fetch)). |
+| **Known gaps** | Safari 7.1 has no `responseURL`, so `url` is the requested URL and `redirected` is `false`. Safari 7.1–8 have no `Symbol`, so `Headers` isn't iterable with `for...of` there (`keys()` and friends still work). The 46 spec failures on the LG TV are not yet explained. Old Safari has only been checked in Playwright WebKit, not on a real Safari 7.1–10 engine. |
+
+<br />
+
+---
+
+## 📄 License
+
+[MIT](LICENSE)
