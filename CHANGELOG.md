@@ -14,7 +14,7 @@
   signal's `reason`). Aborts no longer reject with `TypeError`. No `AbortController` included.
 - Spec checks (`bench/spec.js`): ours passes every check whatwg-fetch passes but one, on purpose (an
   already-aborted signal rejects a microtask late, not in the executor: rejecting early froze Chromium 41).
-  212 of 295 against whatwg-fetch's 169 on Chromium, 213 against 170 on WebKit.
+  214 of 295 against whatwg-fetch's 169 on Chromium, 215 against 170 on WebKit.
 - `keys()` / `values()` / `entries()` still return arrays, and now also step with `next()`, as
   whatwg-fetch's iterators. No extra garbage (measured).
 - whatwg-fetch's behaviour beyond the spec checks: a `file://` load with status 0 resolves as 200 (packaged
@@ -22,6 +22,10 @@
   URL as sent (`Request.url` stays as given, and `Request` has `cache`); `Headers` is iterable where the
   engine has `Symbol`; `fetch.polyfill` is `true`; a FormData body is kept, `formData()` returns it and the
   other readers reject. No cost in the churn test (measured, order swapped).
+- Abort errors are a `DOMException` named `AbortError` where the engine can construct one, as whatwg-fetch
+  (an `Error` named `AbortError` on Chrome < 46). A signal's own `reason` still wins.
+- `Request.referrer`, as the spec: `about:client` by default, a same-origin URL resolved, any other
+  `about:client`.
 - No closures per request: a request's state rides on its XHR and the handlers are shared, set once
   `open()` has run, and left in place on settle. `url` and `headers` on fetched responses are prototype
   getters, made when read. On Chromium 41 (emulator churn, medians of 5): 899 ms to about 620 ms, 76.2 MB

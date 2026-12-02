@@ -22,6 +22,26 @@
 /** Read the native off window: the bare name resolves to this module's own export. */
 export const isSupported = (): boolean => typeof (window as any).fetch === 'function';
 
+/*
+ * Abort errors, as whatwg-fetch: a DOMException named AbortError where the
+ * engine can construct one. Chrome < 46 has DOMException but throws on `new`,
+ * so there it's an Error named AbortError. Found out once, at load, without
+ * try/catch: the probe throws in a promise reaction, where a throw is only a
+ * rejection, and its handler is on before it runs (see json()). An abort in the
+ * first microtasks after load gets the Error.
+ */
+let canConstructDOMException = false;
+if (typeof DOMException === 'function') {
+  Promise.resolve()
+    .then(() => new DOMException('', 'AbortError'))
+    .then(
+      () => {
+        canConstructDOMException = true;
+      },
+      () => undefined,
+    );
+}
+
 /* One native TextEncoder / TextDecoder each, made on first use. */
 let encoder: any = null;
 let decoder: any = null;
@@ -307,6 +327,16 @@ export function Request(this: any, input: any, init?: any) {
   this.credentials = options.credentials || (source !== null ? source.credentials : 'same-origin');
   this.mode = options.mode || (source !== null ? source.mode : 'cors');
   this.cache = options.cache || (source !== null ? source.cache : 'default');
+  // referrer, as the spec: '' and 'about:client' as given; a URL resolved, kept when same-origin, else about:client.
+  let referrer = source !== null ? source.referrer : 'about:client';
+  if (options.referrer !== undefined) {
+    referrer = String(options.referrer);
+    if (referrer !== '' && referrer !== 'about:client') {
+      (anchor || (anchor = document.createElement('a'))).href = referrer;
+      referrer = anchor.href.indexOf(window.location.protocol + '//' + window.location.host + '/') === 0 ? anchor.href : 'about:client';
+    }
+  }
+  this.referrer = referrer;
   // The given signal (null drops the source Request's), the source Request's, or a fresh one where the engine has AbortController.
   const NativeAbortController = (window as any).AbortController;
   const givenSignal = options.signal !== undefined ? options.signal : source !== null ? source.signal : null;
@@ -820,6 +850,8 @@ const onSettled = function (this: any, event: Event): void {
     this._reject(new TypeError('Network request failed'));
   } else if (signal !== null && signal.reason !== undefined) {
     this._reject(signal.reason);
+  } else if (canConstructDOMException) {
+    this._reject(new DOMException('Aborted', 'AbortError'));
   } else {
     const error = new Error('Aborted');
     error.name = 'AbortError';
@@ -937,7 +969,9 @@ export const fetch = (input: any, options?: any): Promise<any> => {
   const signal = init.signal;
   if (signal && signal.aborted) {
     let reason = signal.reason;
-    if (reason === undefined) {
+    if (reason === undefined && canConstructDOMException) {
+      reason = new DOMException('Aborted', 'AbortError');
+    } else if (reason === undefined) {
       reason = new Error('Aborted');
       reason.name = 'AbortError';
     }

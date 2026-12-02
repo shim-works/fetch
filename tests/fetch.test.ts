@@ -290,6 +290,43 @@ describe('fetch — polyfill vs native', () => {
       ]);
     });
 
+    // A signal with no reason (an AbortController polyfill without one): ours makes the AbortError, a
+    // DOMException where the engine can construct one, as whatwg-fetch.
+    const reasonless = (aborted: boolean): any => {
+      const listeners: any[] = [];
+      return {
+        aborted,
+        reason: undefined,
+        addEventListener: (_type: string, listener: any) => listeners.push(listener),
+        removeEventListener: () => {},
+        fire: () => listeners.forEach((listener) => listener()),
+      };
+    };
+
+    it('abort: already aborted rejects with a DOMException named AbortError', async () => {
+      const error: any = await polyfill('/fx/text', { signal: reasonless(true) }).then(null, (e: any) => e);
+      expect(error).toBeInstanceOf(DOMException);
+      expect(error.name).toBe('AbortError');
+    });
+
+    it('abort: mid-request rejects with a DOMException named AbortError', async () => {
+      const signal = reasonless(false);
+      const pending = polyfill('/fx/text', { signal }).then(null, (e: any) => e);
+      signal.fire();
+      const error: any = await pending;
+      expect(error).toBeInstanceOf(DOMException);
+      expect(error.name).toBe('AbortError');
+    });
+
+    it('Request.referrer, as the spec: about:client, same-origin URLs resolved, others about:client', () => {
+      const origin = location.protocol + '//' + location.host;
+      expect(new PolyRequest('/x').referrer).toBe('about:client');
+      expect(new PolyRequest('/x', { referrer: '/page' }).referrer).toBe(origin + '/page');
+      expect(new PolyRequest('/x', { referrer: 'http://elsewhere.test/' }).referrer).toBe('about:client');
+      expect(new PolyRequest('/x', { referrer: '' }).referrer).toBe('');
+      expect(new PolyRequest(new PolyRequest('/x', { referrer: '' })).referrer).toBe('');
+    });
+
     it('fetch.polyfill is true', () => {
       expect((polyfill as any).polyfill).toBe(true);
     });
