@@ -19,8 +19,8 @@
  * minifiers keep as written.
  */
 
-/** Read the native off window: the bare name resolves to this module's own export. */
-export const isSupported = (): boolean => typeof (window as any).fetch === 'function';
+/** Read the native off self (the page or a worker): the bare name resolves to this module's own export. */
+export const isSupported = (): boolean => typeof (self as any).fetch === 'function';
 
 /*
  * Abort errors, as whatwg-fetch: a DOMException named AbortError where the
@@ -258,6 +258,27 @@ headersPrototype.forEach = function (callback: (value: string, name: string, hea
 let anchor: any = null;
 
 /*
+ * A worker has no document, so no <a> to resolve URLs with: the same three
+ * members over URL, made only there. Resolves against the worker's location.
+ */
+function UrlAnchor(this: any) {
+  this._url = null;
+}
+Object.defineProperty(UrlAnchor.prototype, 'href', {
+  get: function (this: any): string {
+    return this._url.href;
+  },
+  set: function (this: any, value: string) {
+    this._url = new URL(value, self.location.href);
+  },
+});
+Object.defineProperty(UrlAnchor.prototype, 'protocol', {
+  get: function (this: any): string {
+    return this._url.protocol;
+  },
+});
+
+/*
  * The null body, one for every Request and Response without a body: never
  * "used" (bodyUsed stays false, as the spec), reads give '' / empty bytes.
  */
@@ -295,7 +316,7 @@ export function Request(this: any, input: any, init?: any) {
   const options = init || {};
   let url: string = source !== null ? source.url : String(input);
   if (source === null) {
-    (anchor || (anchor = document.createElement('a'))).href = url;
+    (anchor || (anchor = typeof document !== 'undefined' ? document.createElement('a') : new (UrlAnchor as any)())).href = url;
     url = anchor.href;
   }
   let method: string = options.method !== undefined ? String(options.method) : source !== null ? source.method : 'GET';
@@ -332,13 +353,13 @@ export function Request(this: any, input: any, init?: any) {
   if (options.referrer !== undefined) {
     referrer = String(options.referrer);
     if (referrer !== '' && referrer !== 'about:client') {
-      (anchor || (anchor = document.createElement('a'))).href = referrer;
-      referrer = anchor.href.indexOf(window.location.protocol + '//' + window.location.host + '/') === 0 ? anchor.href : 'about:client';
+      (anchor || (anchor = typeof document !== 'undefined' ? document.createElement('a') : new (UrlAnchor as any)())).href = referrer;
+      referrer = anchor.href.indexOf(self.location.protocol + '//' + self.location.host + '/') === 0 ? anchor.href : 'about:client';
     }
   }
   this.referrer = referrer;
   // The given signal (null drops the source Request's), the source Request's, or a fresh one where the engine has AbortController.
-  const NativeAbortController = (window as any).AbortController;
+  const NativeAbortController = (self as any).AbortController;
   const givenSignal = options.signal !== undefined ? options.signal : source !== null ? source.signal : null;
   this.signal = givenSignal || (NativeAbortController ? new NativeAbortController().signal : undefined);
   this._body = body;
@@ -374,7 +395,7 @@ function XhrResponse(this: any, xhr: XMLHttpRequest, requestUrl: string) {
   // As whatwg-fetch: a file:// load (a packaged TV app's own JSON) reports status 0; it loaded, so 200.
   // Resolved first, so a relative URL inside a file:// app counts. Never reached for an http response.
   if (status < 200 || status > 599) {
-    (anchor || (anchor = document.createElement('a'))).href = requestUrl;
+    (anchor || (anchor = typeof document !== 'undefined' ? document.createElement('a') : new (UrlAnchor as any)())).href = requestUrl;
     if (anchor.protocol === 'file:') {
       status = 200;
     }
@@ -483,7 +504,7 @@ Object.defineProperty(responsePrototype, 'type', {
     if (this._requestUrl === null) {
       return this.status === 0 ? 'error' : 'default';
     }
-    const location = window.location;
+    const location = self.location;
     const sameOrigin = this.url.indexOf(location.protocol + '//' + location.host + '/') === 0;
     return sameOrigin || this.url.indexOf('data:') === 0 ? 'basic' : 'cors';
   },
@@ -495,7 +516,7 @@ Object.defineProperty(responsePrototype, 'redirected', {
     if (!finalUrl) {
       return false;
     }
-    (anchor || (anchor = document.createElement('a'))).href = this._requestUrl;
+    (anchor || (anchor = typeof document !== 'undefined' ? document.createElement('a') : new (UrlAnchor as any)())).href = this._requestUrl;
     const askedUrl: string = anchor.href;
     const hash = askedUrl.indexOf('#');
     return (hash === -1 ? askedUrl : askedUrl.slice(0, hash)) !== finalUrl;
@@ -532,7 +553,7 @@ responsePrototype.text = function (): Promise<string> {
     });
   }
   const bytes = new Uint8Array(source.response);
-  const NativeTextDecoder = (window as any).TextDecoder;
+  const NativeTextDecoder = (self as any).TextDecoder;
   if (NativeTextDecoder) {
     return Promise.resolve((decoder || (decoder = new NativeTextDecoder())).decode(bytes));
   }
@@ -650,7 +671,7 @@ responsePrototype.arrayBuffer = function (): Promise<ArrayBuffer> {
     });
   }
   const text: string = source.responseText;
-  const NativeTextEncoder = (window as any).TextEncoder;
+  const NativeTextEncoder = (self as any).TextEncoder;
   if (NativeTextEncoder) {
     return Promise.resolve((encoder || (encoder = new NativeTextEncoder())).encode(text).buffer as ArrayBuffer);
   }
@@ -787,7 +808,7 @@ responsePrototype.clone = function (): any {
   if (redirectStatus !== 301 && redirectStatus !== 302 && redirectStatus !== 303 && redirectStatus !== 307 && redirectStatus !== 308) {
     throw new RangeError('Response.redirect: status ' + redirectStatus + ' is not a redirect');
   }
-  (anchor || (anchor = document.createElement('a'))).href = String(url);
+  (anchor || (anchor = typeof document !== 'undefined' ? document.createElement('a') : new (UrlAnchor as any)())).href = String(url);
   return new (Response as any)(null, { status: redirectStatus, headers: { location: anchor.href } });
 };
 

@@ -62,6 +62,18 @@ describe('install', () => {
     expect(w.fetch).toBe(native);
   });
 
+  // Another polyfill (whatwg-fetch, unfetch) loaded first counts as fetch: ours steps aside, as theirs do for ours.
+  it('install: another fetch polyfill already in place is left alone', async () => {
+    await withoutFetch(async () => {
+      const theirs: any = () => Promise.resolve();
+      theirs.polyfill = true;
+      w.fetch = theirs;
+      await import('../src/index.ts?theirs');
+      expect(w.fetch).toBe(theirs);
+      expect(w.Headers).toBe(natives[0]);
+    });
+  });
+
   it('ponyfill: no globals', async () => {
     await withoutFetch(async () => {
       const mod: any = await import('../src/ponyfill.ts?p');
