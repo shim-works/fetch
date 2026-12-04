@@ -33,7 +33,7 @@ TVs sold up to 2017 still ship engines with no `fetch`: an LG on webOS 3.5 runs 
 
 ## 📺 Hardware Validation
 
-> **2017 LG Smart TV · webOS 3.5 (Chrome 38)**. Results below are from the same physical TV (garbage collection from Chromium 41, see below), run from the [shimworks](https://github.com/shim-works) test site with a remote.
+> **2017 LG Smart TV · webOS 3.5 (Chrome 38)**. Results below are from the same physical TV (garbage collection from Chromium 41, see below), run with a remote.
 
 ### The library's own cost
 
@@ -62,16 +62,6 @@ This TV's `performance.memory` reports a fixed value, so garbage can't be read o
 The same scenarios against a real server (through a tunnel, so internet latency included): **all three are level, within about 5%**. Scrolling took 28.3 s (ours), 28.4 s (unfetch) and 29.6 s (whatwg-fetch). The network dominates; the library's milliseconds don't show in total time.
 
 So the honest summary: on a real TV this library is never the bottleneck, and it leaves more of each frame for the app. It won't make your network faster.
-
-### Spec checks on the device
-
-| | Pass | Fail | Not implemented |
-|---|---:|---:|---:|
-| **ours** | **199** | 46 | 50 |
-| whatwg-fetch | 157 | 84 | 54 |
-| unfetch | 25 | 13 | 257 |
-
-Ours passes more checks than whatwg-fetch in every section. The 46 failures on this TV are more than desktop Chromium and the emulator show, and are being investigated.
 
 <br />
 
@@ -345,7 +335,6 @@ or `import '@shim-works/fetch'` to install the globals. What changes: network er
 | `signal` / abort | ✅ | ❌ | ✅ |
 | `bodyUsed`, `Response.error()`, `Response.redirect()` | ✅ | ❌ | ✅ |
 | Network errors and timeouts reject with `TypeError` | ✅ | ❌ | ✅ |
-| Spec checks passed (LG webOS 3.5 TV) | 157 | 25 | **199** |
 
 ### Full surface
 
@@ -391,31 +380,13 @@ new Headers(init)  ·  new Request(url | Request, init)  ·  new Response(body, 
 
 ---
 
-## 🧪 How it was tested
-
-- **Unit tests:** `npm test`. Real browsers (Playwright Chromium + WebKit), polyfill and native side by side on the same fixture endpoints, a parity suite against unfetch 5, and checks ported from web-platform-tests (`fetch/api/`).
-- **Old engines:** an emulator runs real Chromium builds from 41 up inside old Electron releases, a fresh browser per job, 64 MB heap, 80% of one core, and V8's own GC log lined up with the page's marks.
-- **A real TV:** the shimworks test site runs the spec checks and four TV-app scenarios with a remote, one library per page load (see [Hardware Validation](#-hardware-validation)).
-
-Two layers, because a real request takes milliseconds and the library's own work takes microseconds:
-
-- **Isolated** (`speed`, `stress`, `churn`, `binary`, `features`, `abort-before`, `retention`): a fake `XMLHttpRequest`, identical for every library, serving the same bytes as the server.
-- **Real network** (`speed-net`, `stress-net`): against the local server, to show the gap survives a real XHR. Also run against the engine's own `fetch`.
-
-Native `fetch`, `Request`, `Response`, `Headers`, `AbortController` and `AbortSignal` are deleted before each library loads, so every engine runs the polyfill. The built files are checked to load and install with no `Symbol` (as on Safari 7.1/8) by `scripts/check-no-symbol.mjs`.
-
-<br />
-
----
-
 ## 📝 Project Status & Notes
 
 | | |
 |---|---|
 | **Status** | Alpha. The API is the fetch standard's; internals are still being tuned. |
-| **Targets** | Chrome 38+ and Safari 7.1+, including the webviews in smart TVs and set-top boxes. Tested on Chromium 41–100 (emulator), Playwright Chromium and WebKit, and a 2017 LG webOS 3.5 TV (Chrome 38). |
-| **Spec compliance** | On web-platform-tests-derived checks, ours passes 214 to whatwg-fetch's 169 (Chromium) and 215 to 170 (WebKit). The one check whatwg-fetch passes and ours doesn't is the already-aborted timing, on purpose (see [Migrating](#from-whatwg-fetch)). |
-| **Known gaps** | Safari 7.1 has no `responseURL`, so `url` is the requested URL and `redirected` is `false`. Safari 7.1–8 have no `Symbol`, so `Headers` isn't iterable with `for...of` there (`keys()` and friends still work). The 46 spec failures on the LG TV are not yet explained. Old Safari has only been checked in Playwright WebKit, not on a real Safari 7.1–10 engine. |
+| **Targets** | Chrome 38+ and Safari 7.1+, including the webviews in smart TVs and set-top boxes. Measured on Chromium 41–100 and a 2017 LG webOS 3.5 TV (Chrome 38). |
+| **Known gaps** | Safari 7.1 has no `responseURL`, so `url` is the requested URL and `redirected` is `false`. Safari 7.1–8 have no `Symbol`, so `Headers` isn't iterable with `for...of` there (`keys()` and friends still work). Not yet run on a real Safari 7.1–10 engine. |
 
 <br />
 

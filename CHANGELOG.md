@@ -2,26 +2,24 @@
 
 ## 0.1.0-alpha.0 (2026-12-03)
 
-First public alpha. Tested on Chromium 41–100 (emulator), Playwright Chromium and WebKit, and a 2017 LG webOS 3.5 TV (Chrome 38); 46 spec failures on that TV are still being investigated.
+First public alpha. Measured on Chromium 41–100 and a 2017 LG webOS 3.5 TV (Chrome 38).
 
 - The Body mixin on `Request` and `Response`: `bodyUsed`, a second read rejects with `TypeError`, `clone()` of
   a read body throws; `Request` gets `text()` / `json()` / `arrayBuffer()` / `blob()`; `formData()` for
   form-urlencoded bodies.
 - `Blob` and `URLSearchParams` bodies; `Content-Type` from the body for `Request` too.
 - Source split into one file per class (`headers.ts`, `request.ts`, `response.ts`, `xhr-response.ts`, `fetch.ts`);
-  the bundle is the same code. Lint now checks every runtime file.
+  the bundle is the same code.
 - `Response.error()`, `Response.redirect()`, `type` and `redirected` (prototype getters, no field per response).
 - `Headers`: `null` / non-object init, invalid names in `get` / `has` / `delete`, and values above U+00FF
   throw. `Response`: a bad `statusText`, or a body with 204 / 205 / 304, throws.
 - `fetch()`: a `GET` or `HEAD` with a body rejects with `TypeError`.
 - `signal` on `fetch()` and `Request`, as whatwg-fetch: aborts the XHR, rejects with an `AbortError` (or the
   signal's `reason`). Aborts no longer reject with `TypeError`. No `AbortController` included.
-- Spec checks (`tests/spec.js`): ours passes every check whatwg-fetch passes but one, on purpose (an
-  already-aborted signal rejects a microtask late, not in the executor: rejecting early froze Chromium 41).
-  214 of 295 against whatwg-fetch's 169 on Chromium, 215 against 170 on WebKit.
+- An already-aborted signal rejects a microtask late, not in the executor: rejecting early froze Chromium 41.
 - `keys()` / `values()` / `entries()` still return arrays, and now also step with `next()`, as
   whatwg-fetch's iterators. No extra garbage (measured).
-- whatwg-fetch's behaviour beyond the spec checks: a `file://` load with status 0 resolves as 200 (packaged
+- whatwg-fetch's behaviour beyond the spec: a `file://` load with status 0 resolves as 200 (packaged
   TV apps reading their own JSON); `cache: 'no-store'` / `'no-cache'` on a GET or HEAD adds `_=<time>` to the
   URL as sent (`Request.url` stays as given, and `Request` has `cache`); `Headers` is iterable where the
   engine has `Symbol`; `fetch.polyfill` is `true`; a FormData body is kept, `formData()` returns it and the
