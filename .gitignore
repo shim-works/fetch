@@ -7,3 +7,5 @@
 
 # Benchmark raw data: kept private, not published.
 /results/
+# Emulator bench: kept private, not published.
+/bench/

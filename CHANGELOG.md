@@ -16,7 +16,7 @@ First public alpha. Tested on Chromium 41–100 (emulator), Playwright Chromium 
 - `fetch()`: a `GET` or `HEAD` with a body rejects with `TypeError`.
 - `signal` on `fetch()` and `Request`, as whatwg-fetch: aborts the XHR, rejects with an `AbortError` (or the
   signal's `reason`). Aborts no longer reject with `TypeError`. No `AbortController` included.
-- Spec checks (`bench/spec.js`): ours passes every check whatwg-fetch passes but one, on purpose (an
+- Spec checks (`tests/spec.js`): ours passes every check whatwg-fetch passes but one, on purpose (an
   already-aborted signal rejects a microtask late, not in the executor: rejecting early froze Chromium 41).
   214 of 295 against whatwg-fetch's 169 on Chromium, 215 against 170 on WebKit.
 - `keys()` / `values()` / `entries()` still return arrays, and now also step with `next()`, as

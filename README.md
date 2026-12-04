@@ -397,19 +397,10 @@ new Headers(init)  ·  new Request(url | Request, init)  ·  new Response(body, 
 - **Old engines:** an emulator runs real Chromium builds from 41 up inside old Electron releases, a fresh browser per job, 64 MB heap, 80% of one core, and V8's own GC log lined up with the page's marks.
 - **A real TV:** the shimworks test site runs the spec checks and four TV-app scenarios with a remote, one library per page load (see [Hardware Validation](#-hardware-validation)).
 
-```sh
-npm run bench:vendor && npm run bench:serve          # http://localhost:8097/agentic-test
-# from the emulator:
-node scripts/crawl.js --base http://localhost:8097 \
-  --libs fetch,unfetch,whatwg-fetch \
-  --tests verify,speed,stress,churn,binary,features,abort-before,retention,speed-net,stress-net \
-  --out <your results folder>
-```
-
 Two layers, because a real request takes milliseconds and the library's own work takes microseconds:
 
 - **Isolated** (`speed`, `stress`, `churn`, `binary`, `features`, `abort-before`, `retention`): a fake `XMLHttpRequest`, identical for every library, serving the same bytes as the server.
-- **Real network** (`speed-net`, `stress-net`): against the local server, to show the gap survives a real XHR. Add `--libs native` to compare with the engine's own `fetch`.
+- **Real network** (`speed-net`, `stress-net`): against the local server, to show the gap survives a real XHR. Also run against the engine's own `fetch`.
 
 Native `fetch`, `Request`, `Response`, `Headers`, `AbortController` and `AbortSignal` are deleted before each library loads, so every engine runs the polyfill. The built files are checked to load and install with no `Symbol` (as on Safari 7.1/8) by `scripts/check-no-symbol.mjs`.
 

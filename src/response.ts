@@ -300,7 +300,7 @@ responsePrototype.text = function (): Promise<string> {
  * caller's handler. On Chromium 41 (emulator, Electron 0.24) a promise that
  * rejects before any handler is attached froze the page: both
  * `new Promise(r => r(JSON.parse(t)))` and `try/catch + Promise.reject(e)` hung
- * bench/verify.js there. Two promises, no closure, no try/catch.
+ * the behaviour checks there. Two promises, no closure, no try/catch.
  */
 responsePrototype.json = function (): Promise<any> {
   return this.text().then(JSON.parse);

@@ -1,5 +1,5 @@
 /**
- * bench/spec.js (WPT fetch/api ports, laid out as the Fetch Standard) against
+ * tests/spec.js (WPT fetch/api ports, laid out as the Fetch Standard) against
  * the browser's own fetch, then against ours. Native must pass every check whose
  * member it has: a native failure means the port is wrong. Ours is reported, and
  * held to its known gaps: a new failure, or a gap that starts passing, fails the test.
@@ -7,7 +7,7 @@
  * Injected as a classic script, not imported: a module is strict, and
  * request-structure.any.js checks read-only attributes by sloppy assignment.
  */
-import source from '../bench/spec.js?raw';
+import source from './spec.js?raw';
 import { server } from '@vitest/browser/context';
 import { fetch, Headers, Request, Response } from '../src/ponyfill.ts';
 

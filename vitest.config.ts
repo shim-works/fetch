@@ -4,7 +4,7 @@ import { handle } from './fixtures/endpoints.mjs';
 
 /**
  * Real browsers only, as spackle: Playwright Chromium and WebKit. Neither reaches
- * the Chrome 38 / Safari 7.1 floor; the emulator bench (bench/) covers old engines.
+ * the Chrome 38 / Safari 7.1 floor; an emulator bench (kept private) covers old engines.
  * The fixture endpoints are served by the same dev server the tests load from,
  * so every request is same-origin.
  */
