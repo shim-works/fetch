@@ -33,7 +33,7 @@ TVs sold up to 2017 still ship engines with no `fetch`: an LG on webOS 3.5 runs 
 
 ## 📺 Hardware Validation
 
-> **2017 LG Smart TV · webOS 3.5 (Chrome 38)**. Results below are from the same physical TV (garbage collection from Chromium 41, see below), run from the [shimworks](https://github.com/shim-works) test site with a remote. Raw data: [`results/device/2026-12-02-lg-webos35-chrome38.json`](results/device/2026-12-02-lg-webos35-chrome38.json).
+> **2017 LG Smart TV · webOS 3.5 (Chrome 38)**. Results below are from the same physical TV (garbage collection from Chromium 41, see below), run from the [shimworks](https://github.com/shim-works) test site with a remote.
 
 ### The library's own cost
 
@@ -133,7 +133,7 @@ Churn is the stress case: 2,000 passes of every workload, 4 requests in flight, 
 <summary><strong>Full results</strong> (every test, every engine)</summary>
 
 <!-- BENCH:START -->
-Measured in the emulator on 2026-12-02: real Chromium 41, 45, 50, 56, 61 and 100, a fresh browser per job, 64 MB JavaScript heap, 80% of one CPU core, two runs per test with the library order swapped (medians). Garbage and GC pauses come from V8's own `--trace-gc` log. Raw data: [`results/agentic/2026-12-02/`](results/agentic/2026-12-02/).
+Measured in the emulator on 2026-12-02: real Chromium 41, 45, 50, 56, 61 and 100, a fresh browser per job, 64 MB JavaScript heap, 80% of one CPU core, two runs per test with the library order swapped (medians). Garbage and GC pauses come from V8's own `--trace-gc` log.
 
 ### 🔥 Churn: the library's own cost
 
@@ -159,7 +159,7 @@ Every workload except the 500 KB JSON parse (identical work for every library), 
 
 Ours triggers no full collection in this test on any engine but Chromium 56, which collects more often for every library (2.5 for ours, 3 for unfetch, 6.5 for whatwg-fetch).
 
-**Against the previous build** ([`results/agentic/2026-12-01-globals/`](results/agentic/2026-12-01-globals/)), which had no `bodyUsed`, `signal`, `Response.error()` and the rest of the spec batch:
+**Against the previous build** (1 Dec 2026), which had no `bodyUsed`, `signal`, `Response.error()` and the rest of the spec batch:
 
 | Chromium | 41 | 45 | 50 | 56 | 61 | 100 |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
@@ -194,8 +194,6 @@ What a modern TV app adds on top of plain GETs: a signal on every request (almos
 | 56 | **26 ms** | 43 ms |
 | 61 | **5 ms** | 13 ms |
 | 100 | **3 ms** | 14 ms |
-
-Raw data: [`results/agentic/2026-12-02-abort-before/`](results/agentic/2026-12-02-abort-before/).
 
 ### 📦 Binary bodies: `arrayBuffer()` and `blob()`
 
@@ -257,7 +255,7 @@ Ours and unfetch are level within network noise; whatwg-fetch is about 2× slowe
 
 ### ✅ On-device checks (`verify`)
 
-22 behaviour checks over the real network, on every Chromium above (ours runs a 23rd: the `__polyfilled` marker, which only says whose `fetch` is installed). Raw data: [`results/agentic/2026-12-02-verify/`](results/agentic/2026-12-02-verify/).
+22 behaviour checks over the real network, on every Chromium above (ours runs a 23rd: the `__polyfilled` marker, which only says whose `fetch` is installed).
 
 | | failed on every Chromium | which |
 |---|:---:|---|
@@ -351,7 +349,6 @@ or `import '@shim-works/fetch'` to install the globals. What changes: network er
 
 ### Full surface
 
-
 ```js
 fetch(url | Request, { method, headers, body, credentials, cache, signal })
 new Headers(init)  ·  new Request(url | Request, init)  ·  new Response(body, init)
@@ -406,7 +403,7 @@ npm run bench:vendor && npm run bench:serve          # http://localhost:8097/age
 node scripts/crawl.js --base http://localhost:8097 \
   --libs fetch,unfetch,whatwg-fetch \
   --tests verify,speed,stress,churn,binary,features,abort-before,retention,speed-net,stress-net \
-  --out <repo>/results/agentic/<date>
+  --out <your results folder>
 ```
 
 Two layers, because a real request takes milliseconds and the library's own work takes microseconds:

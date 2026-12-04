@@ -4,3 +4,6 @@
 /bench/vendor/
 /bench/fixtures.js
 *.tgz
+
+# Benchmark raw data: kept private, not published.
+/results/
