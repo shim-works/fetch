@@ -3,7 +3,7 @@
  * endpoint (spackle's polyfill-vs-native style). Fixture routes:
  * fixtures/endpoints.mjs, served by the vitest dev server.
  */
-import { fetch as polyfill, Headers as PolyHeaders, Request as PolyRequest, Response as PolyResponse } from '../src/fetch.js';
+import { fetch as polyfill, Headers as PolyHeaders, Request as PolyRequest, Response as PolyResponse } from '../src/ponyfill.js';
 
 /** Capture the XHR the polyfill makes, from inside send(). */
 const captureXhr = (): { xhr: any; restore: () => void } => {

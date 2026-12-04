@@ -5,7 +5,7 @@
  * < 10.1) are checked against the native codecs on hostile input, through
  * arrayBuffer() and text() with the natives hidden.
  */
-import { fetch as polyfill, Response as PolyResponse } from '../src/fetch.js';
+import { fetch as polyfill, Response as PolyResponse } from '../src/ponyfill.js';
 
 const bytes = async (p: Promise<ArrayBuffer>): Promise<number[]> => Array.from(new Uint8Array(await p));
 

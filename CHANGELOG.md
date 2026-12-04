@@ -8,6 +8,8 @@ First public alpha. Tested on Chromium 41–100 (emulator), Playwright Chromium 
   a read body throws; `Request` gets `text()` / `json()` / `arrayBuffer()` / `blob()`; `formData()` for
   form-urlencoded bodies.
 - `Blob` and `URLSearchParams` bodies; `Content-Type` from the body for `Request` too.
+- Source split into one file per class (`headers.ts`, `request.ts`, `response.ts`, `xhr-response.ts`, `fetch.ts`);
+  the bundle is the same code. Lint now checks every runtime file.
 - `Response.error()`, `Response.redirect()`, `type` and `redirected` (prototype getters, no field per response).
 - `Headers`: `null` / non-object init, invalid names in `get` / `has` / `delete`, and values above U+00FF
   throw. `Response`: a bad `statusText`, or a body with 204 / 205 / 304, throws.
