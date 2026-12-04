@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <strong>4.6× faster</strong> than whatwg-fetch on a 2017 LG TV &nbsp;·&nbsp; <strong>13× shorter</strong> GC pauses &nbsp;·&nbsp; <strong>half</strong> the garbage
+  <strong>4.6× faster</strong> than whatwg-fetch on a 2017 LG TV &nbsp;·&nbsp; <strong>13× shorter</strong> GC pauses under stress (Chromium 41) &nbsp;·&nbsp; <strong>half</strong> the garbage
 </p>
 
 <br />
@@ -47,7 +47,9 @@ Rather not touch globals? `import { fetch } from '@shim-works/fetch/ponyfill'`. 
 
 <sub>*unfetch has no `arrayBuffer()`, so it can't run the playback test.</sub>
 
-### Under stress on Chromium 41 (2,000 passes, 4 in flight)
+### Stress test on Chromium 41 (emulator, 2,000 passes, 4 requests in flight)
+
+The same requests hammered back to back, to show what each library costs the garbage collector.
 
 | Metric | whatwg-fetch | unfetch | @shim-works/fetch | Result |
 |---|---:|---:|---:|---|
