@@ -17,7 +17,8 @@ import { fetch, Headers, isSupported, Request, Response } from './fetch.js';
  * no fetch (Chrome 40 exposed them to service workers) would hand our fetch a
  * native Headers it can't read.
  */
-if (!isSupported()) {
+// Node (server rendering, test runners) has no self, and its own fetch or no XHR to build one on: install nothing there.
+if (typeof self !== 'undefined' && !isSupported()) {
   define(self, 'fetch', fetch);
   define(self, 'Headers', Headers);
   define(self, 'Request', Request);
