@@ -3,12 +3,14 @@
 <p align="center"><strong>fetch for the TV under the stairs.</strong></p>
 
 <p align="center">
-  The full fetch API, with whatwg-fetch's behaviour, built for smart TVs, set-top boxes and other hardware that's past its prime.
+  The full fetch API, with whatwg-fetch's behaviour, built for smart TVs, set-top boxes and other hardware that's past its prime.<br />
   Chrome 38+ / Safari 7.1+. No dependencies.
 </p>
 
 <p align="center">
-  <strong>4.6× faster</strong> than whatwg-fetch on a 2017 LG TV &nbsp;·&nbsp; <strong>13× shorter</strong> GC pauses under stress (Chromium 41) &nbsp;·&nbsp; <strong>half</strong> the garbage
+  <strong>4.6× faster</strong> than whatwg-fetch on a 2017 LG TV<br />
+  <strong>13× shorter</strong> GC pauses under stress (Chromium 41)<br />
+  <strong>2.1× less</strong> garbage than whatwg-fetch
 </p>
 
 <br />
