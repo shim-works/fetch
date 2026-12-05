@@ -1,6 +1,6 @@
 {
   "name": "@shim-works/fetch",
-  "version": "0.1.0-alpha.0",
+  "version": "0.1.0-alpha.1",
   "description": "fetch() polyfill for slow hardware (smart TV, set-top box, kiosks): Chrome >= 38 / Safari >= 7.1, whatwg-fetch's behaviour with far less garbage",
   "keywords": [
     "fetch",
