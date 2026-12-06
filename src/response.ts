@@ -185,6 +185,17 @@ Object.defineProperty(responsePrototype, 'redirected', {
  */
 responsePrototype.text = function (): Promise<string> {
   const source: any = this._source;
+  // Aborted after the response arrived: the body rejects with the reason, as native fetch (whatwg-fetch reads it anyway).
+  const signal = source._signal;
+  if (signal && signal.aborted) {
+    return Promise.resolve(signal.reason).then((reason: any) => {
+      if (reason === undefined) {
+        reason = new Error('Aborted');
+        reason.name = 'AbortError';
+      }
+      throw reason;
+    });
+  }
   if (source !== EMPTY_BODY) {
     if (this.bodyUsed) {
       return Promise.resolve().then(() => {
@@ -315,6 +326,17 @@ responsePrototype.json = function (): Promise<any> {
  */
 responsePrototype.arrayBuffer = function (): Promise<ArrayBuffer> {
   const source: any = this._source;
+  // Aborted after the response arrived: as text().
+  const signal = source._signal;
+  if (signal && signal.aborted) {
+    return Promise.resolve(signal.reason).then((reason: any) => {
+      if (reason === undefined) {
+        reason = new Error('Aborted');
+        reason.name = 'AbortError';
+      }
+      throw reason;
+    });
+  }
   if (source !== EMPTY_BODY) {
     if (this.bodyUsed) {
       return Promise.resolve().then(() => {
@@ -402,6 +424,17 @@ responsePrototype.arrayBuffer = function (): Promise<ArrayBuffer> {
 /* Typed from Content-Type, as the spec's blob(). Built from the bytes, the text or the Blob, whichever is held. */
 responsePrototype.blob = function (): Promise<Blob> {
   const source: any = this._source;
+  // Aborted after the response arrived: as text().
+  const signal = source._signal;
+  if (signal && signal.aborted) {
+    return Promise.resolve(signal.reason).then((reason: any) => {
+      if (reason === undefined) {
+        reason = new Error('Aborted');
+        reason.name = 'AbortError';
+      }
+      throw reason;
+    });
+  }
   if (source !== EMPTY_BODY) {
     if (this.bodyUsed) {
       return Promise.resolve().then(() => {
@@ -430,6 +463,17 @@ responsePrototype.blob = function (): Promise<Blob> {
  */
 responsePrototype.formData = function (): Promise<FormData> {
   const source: any = this._source;
+  // Aborted after the response arrived: as text().
+  const signal = source._signal;
+  if (signal && signal.aborted) {
+    return Promise.resolve(signal.reason).then((reason: any) => {
+      if (reason === undefined) {
+        reason = new Error('Aborted');
+        reason.name = 'AbortError';
+      }
+      throw reason;
+    });
+  }
   if (source.responseType === 'formdata') {
     if (this.bodyUsed) {
       return Promise.resolve().then(() => {

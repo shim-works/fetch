@@ -113,8 +113,6 @@ const OURS_KNOWN_FAIL: string[] = [
   // see an abort, and an already-aborted signal rejects a microtask late (a reaction, for Chromium 41).
   'abort / Signal on request object',
   'abort / Already aborted signal rejects immediately',
-  'abort / response.text() rejects if already aborted',
-  'abort / Call text() twice on aborted response',
 ];
 
 describe('spec.js', () => {

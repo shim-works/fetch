@@ -318,6 +318,56 @@ describe('fetch — polyfill vs native', () => {
       expect(error.name).toBe('AbortError');
     });
 
+    // A real signal, its add/remove wrapped to count what it still holds: anything left is a finished request kept alive.
+    const tracked = (signal: any): Set<any> => {
+      const live = new Set<any>();
+      const add = signal.addEventListener;
+      const remove = signal.removeEventListener;
+      signal.addEventListener = function (type: any, fn: any, options?: any) {
+        live.add(fn);
+        return add.call(this, type, fn, options);
+      };
+      signal.removeEventListener = function (type: any, fn: any, options?: any) {
+        live.delete(fn);
+        return remove.call(this, type, fn, options);
+      };
+      return live;
+    };
+
+    it('abort: a long-lived signal holds nothing once its requests load', async () => {
+      const page = new AbortController();
+      const held = tracked(page.signal);
+      await Promise.all(Array.from({ length: 20 }, () => polyfill('/fx/text', { signal: page.signal }).then((r: any) => r.text())));
+      expect(held.size).toBe(0);
+    });
+
+    it('abort: a signal holds nothing once its request fails', async () => {
+      const page = new AbortController();
+      const held = tracked(page.signal);
+      // Port 1 refuses the connection: the XHR fires error, not load.
+      const error: any = await polyfill('http://127.0.0.1:1/', { signal: page.signal }).then(null, (e: any) => e);
+      expect(error).toBeInstanceOf(TypeError);
+      expect(held.size).toBe(0);
+    });
+
+    it('abort: a signal holds nothing once it aborts its request', async () => {
+      const page = new AbortController();
+      const held = tracked(page.signal);
+      const pending = polyfill('/fx/text', { signal: page.signal }).then(null, (e: any) => e);
+      page.abort();
+      const error: any = await pending;
+      expect(error.name).toBe('AbortError');
+      expect(held.size).toBe(0);
+    });
+
+    it('abort: aborting after the request loaded leaves the response as it was', async () => {
+      const page = new AbortController();
+      const response: any = await polyfill('/fx/text', { signal: page.signal });
+      page.abort();
+      expect(response.ok).toBe(true);
+      expect(response.status).toBe(200);
+    });
+
     it('Request.referrer, as the spec: about:client, same-origin URLs resolved, others about:client', () => {
       const origin = location.protocol + '//' + location.host;
       expect(new PolyRequest('/x').referrer).toBe('about:client');
