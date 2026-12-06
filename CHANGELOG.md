@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.0-alpha.2 (2026-12-07)
+
+- Reading a body after its request's signal aborted rejects with the abort reason, as native fetch, even when the response had already arrived (whatwg-fetch reads it anyway). Every reader, every read. No cost when the signal isn't aborted: one property read per body read.
+- Tests: fetch with both the native AbortController and @shim-works/abort-controller, 19 cases each (reasons, `timeout()`, `any()`, shared signals, chains, listener cleanup).
+
 ## 0.1.0-alpha.0 (2026-12-03)
 
 First public alpha. Measured on Chromium 41–100 and a 2017 LG webOS 3.5 TV (Chrome 38).

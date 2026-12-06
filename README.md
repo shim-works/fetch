@@ -17,7 +17,7 @@
 
 Old TVs don't die of slow networks; they die of garbage. Every request a polyfill makes leaves objects behind, and on a 2017 TV the collector stops your scroll to clean them up.
 
-`@shim-works/fetch` gives you whatwg-fetch's API at unfetch's speed, and leaves almost nothing behind: one promise, one XHR and one response object per request.
+`@shim-works/fetch` gives you whatwg-fetch's API at unfetch's speed, and leaves almost nothing behind: one promise, one XHR, one response and one headers object per request, plus one bound function when you pass a `signal`.
 
 ---
 
@@ -70,6 +70,8 @@ The same requests hammered back to back, to show what each library costs the gar
 | `bodyUsed`, `Response.error()`, `Response.redirect()` | ✅ | ❌ | ✅ |
 | Network errors and timeouts reject with `TypeError` | ✅ | ❌ | ✅ |
 
+<sub>Timeouts here are the browser's own: a connection that times out fails like any network error. Neither polyfill sets an XHR `timeout`. For a time limit of your own, pass `AbortSignal.timeout(ms)` as the `signal`: the request rejects with its `TimeoutError`.</sub>
+
 ## Migrating
 
 One line. Swap it in, and don't load two fetch polyfills at once:
@@ -78,6 +80,8 @@ One line. Swap it in, and don't load two fetch polyfills at once:
 - import 'whatwg-fetch';
 + import '@shim-works/fetch';
 ```
+
+One difference from whatwg-fetch: once a request's signal aborts, reading its body rejects with the abort reason, even if the response had already arrived. Native fetch does the same.
 
 ## Status
 
