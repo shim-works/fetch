@@ -65,6 +65,7 @@
     "release": "git diff --quiet HEAD && npm whoami && npm run lint && npm test && npm run build && npm version patch && git push --follow-tags && npm publish"
   },
   "devDependencies": {
+    "@shim-works/abort-controller": "^0.1.0-alpha.1",
     "@swc/core": "^1.16.2",
     "@types/node": "^22.10.2",
     "@vitest/browser": "^3.0.0",

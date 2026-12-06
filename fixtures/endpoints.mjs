@@ -94,6 +94,15 @@ export function handle(req, res) {
     });
     return true;
   }
+  // Answers after ?ms= milliseconds (capped at 5 s): long enough to abort or time out mid-request.
+  if (path === '/fx/slow') {
+    const ms = Math.min(Number(new URL(req.url, 'http://x').searchParams.get('ms')) || 0, 5000);
+    setTimeout(() => {
+      res.writeHead(200, toNodeHeaders([TEXT_TYPE].concat(COMMON)));
+      res.end('slow');
+    }, ms);
+    return true;
+  }
   if (path === '/fx/redirect') {
     res.writeHead(302, { Location: '/fx/text', 'Cache-Control': 'no-store' });
     res.end();
