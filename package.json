@@ -54,8 +54,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsup && node scripts/downlevel-es5.mjs dist/index.global.js dist/index.js dist/index.mjs dist/ponyfill.js dist/ponyfill.mjs && npm run verify:es5 && node scripts/check-no-symbol.mjs && node -e \"require('./dist/index.js'); console.log('loads in Node')\"",
-    "verify:es5": "node scripts/verify-es5.mjs dist/index.global.js dist/index.js dist/index.mjs dist/ponyfill.js dist/ponyfill.mjs",
+    "build": "tsup && node scripts/downlevel-es5.mjs dist/index.global.js dist/index.js dist/index.mjs dist/ponyfill.js dist/ponyfill.mjs dist/chunk-*.mjs && npm run verify:es5 && node scripts/check-no-symbol.mjs && node -e \"require('./dist/index.js'); console.log('loads in Node')\"",
+    "verify:es5": "node scripts/verify-es5.mjs dist/index.global.js dist/index.js dist/index.mjs dist/ponyfill.js dist/ponyfill.mjs dist/chunk-*.mjs",
     "lint": "tsc && node scripts/check-source.mjs",
     "test": "vitest run",
     "bench:vendor": "node bench/build-vendor.mjs",
@@ -65,7 +65,7 @@
     "release": "git diff --quiet HEAD && npm whoami && npm run lint && npm test && npm run build && npm version patch && git push --follow-tags && npm publish"
   },
   "devDependencies": {
-    "@shim-works/abort-controller": "^0.1.0-alpha.1",
+    "@shim-works/abort-controller": "^0.1.0-alpha.2",
     "@swc/core": "^1.16.2",
     "@types/node": "^22.10.2",
     "@vitest/browser": "^3.0.0",

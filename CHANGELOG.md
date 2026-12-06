@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The ESM build's shared chunk is lowered to ES5 and checked like the other files. Up to 0.1.0-alpha.2 it kept `let`, `const` and arrow functions, so a bundler that doesn't transpile `node_modules` shipped syntax Chrome 38–44 can't parse.
+
 ## 0.1.0-alpha.2 (2026-12-07)
 
 - Reading a body after its request's signal aborted rejects with the abort reason, as native fetch, even when the response had already arrived (whatwg-fetch reads it anyway). Every reader, every read. No cost when the signal isn't aborted: one property read per body read.

@@ -36,6 +36,8 @@ import App from './App';
 
 Rather not touch globals? `import { fetch } from '@shim-works/fetch/ponyfill'`. No bundler? `dist/index.global.js` drops straight into a `<script>` tag.
 
+Every build is already ES5. If your bundler runs Babel over `node_modules`, you can leave `@shim-works` out: there's nothing left to lower, and `useBuiltIns: 'usage'` would only add core-js for what we already feature-detect.
+
 ## The numbers
 
 ### On a real 2017 LG Smart TV (webOS 3.5 / Chrome 38)
