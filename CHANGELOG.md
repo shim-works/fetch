@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-alpha.4 (2026-12-07)
+
+- A response's `headers.get()` and `has()` no longer ask the XHR for a header a cross-origin server didn't expose. Chrome logged `Refused to get unsafe header` for each one (seen for `Retry-After` on an LG webOS 3.5 TV and Chromium 44, 2026-12-07). The result is still `null`, as before. Names off the CORS safelist are first looked up in `getAllResponseHeaders()`, read once per response.
+
 ## 0.1.0-alpha.3 (2026-12-07)
 
 - The ESM build's shared chunk is lowered to ES5 and checked like the other files. Up to 0.1.0-alpha.2 it kept `let`, `const` and arrow functions, so a bundler that doesn't transpile `node_modules` shipped syntax Chrome 38–44 can't parse.
