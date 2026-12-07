@@ -15,6 +15,15 @@
 /* The characters a header name may use besides letters and digits (an HTTP "token"). */
 const TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~";
 
+/*
+ * The response headers a page may always read (the CORS safelist). Any other
+ * name is looked up in getAllResponseHeaders() first: asking getResponseHeader
+ * for a header a cross-origin server didn't expose logs "Refused to get unsafe
+ * header" in Chrome, though it returns null either way. Seen on an app reading
+ * Retry-After, LG webOS 3.5 (Chrome 38) and Chromium 44, 2026-12-07.
+ */
+const SAFELISTED = ',cache-control,content-language,content-length,content-type,expires,last-modified,pragma,';
+
 export function Headers(this: any, init?: any) {
   this._xhr = null;
   this._keys = null;
@@ -58,6 +67,11 @@ const headersPrototype: any = Headers.prototype;
  */
 headersPrototype.get = function (name: string): string | null {
   if (this._xhr !== null) {
+    const lower = String(name).toLowerCase();
+    const isSafelisted = SAFELISTED.indexOf(',' + lower + ',') !== -1;
+    if (!isSafelisted && this._names().indexOf(lower) === -1) {
+      return null;
+    }
     return this._xhr.getResponseHeader(name);
   }
   const key = String(name).toLowerCase();
@@ -81,9 +95,6 @@ headersPrototype.get = function (name: string): string | null {
 };
 
 headersPrototype.has = function (name: string): boolean {
-  if (this._xhr !== null) {
-    return this._xhr.getResponseHeader(name) !== null;
-  }
   return this.get(name) !== null;
 };
 

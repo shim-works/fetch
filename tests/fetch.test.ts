@@ -390,3 +390,29 @@ describe('fetch — polyfill vs native', () => {
     });
   });
 });
+
+describe('response headers a cross-origin server did not expose', () => {
+  it('reads them as null without asking the XHR, which would log "Refused to get unsafe header"', () => {
+    const asked: string[] = [];
+    const headers: any = new PolyHeaders();
+    headers._xhr = {
+      getAllResponseHeaders: () => 'content-type: text/plain\r\nx-exposed: 1\r\n',
+      getResponseHeader: (name: string) => {
+        asked.push(name.toLowerCase());
+        const lower = name.toLowerCase();
+        if (lower === 'content-type') {
+          return 'text/plain';
+        }
+        if (lower === 'x-exposed') {
+          return '1';
+        }
+        return null;
+      },
+    };
+    expect(headers.get('Retry-After')).toBe(null);
+    expect(headers.has('Retry-After')).toBe(false);
+    expect(headers.get('Content-Type')).toBe('text/plain');
+    expect(headers.get('X-Exposed')).toBe('1');
+    expect(asked).not.toContain('retry-after');
+  });
+});
