@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.3 (2026-12-07)
 
 - The ESM build's shared chunk is lowered to ES5 and checked like the other files. Up to 0.1.0-alpha.2 it kept `let`, `const` and arrow functions, so a bundler that doesn't transpile `node_modules` shipped syntax Chrome 38–44 can't parse.
 
