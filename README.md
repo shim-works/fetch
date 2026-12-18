@@ -36,6 +36,17 @@ import App from './App';
 
 Rather not touch globals? `import { fetch } from '@shim-works/fetch/ponyfill'`. No bundler? `dist/index.global.js` drops straight into a `<script>` tag.
 
+### Works great with [@shim-works/abort-controller](https://github.com/shim-works/abort-controller)
+
+Chrome below 66 has no `AbortController`, so there's nothing to pass as a `signal`. Add the pair and you get the lot: abort, `reason`, `AbortSignal.timeout()` and `AbortSignal.any()`, built for the same slow hardware.
+
+```js
+import '@shim-works/abort-controller';
+import '@shim-works/fetch';
+```
+
+Either order works. Where the engine has its own `fetch` but no `AbortController` (Chrome 42–65), abort-controller wraps the native one, so `fetch` doesn't need to install at all. Tested together on Chromium 41, 43, 49, 56, 61, 66, 73 and 78, and current Chrome (18 Dec 2026).
+
 Every build is already ES5. If your bundler runs Babel over `node_modules`, you can leave `@shim-works` out: there's nothing left to lower, and `useBuiltIns: 'usage'` would only add core-js for what we already feature-detect.
 
 ## The numbers
