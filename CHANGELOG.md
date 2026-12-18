@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-alpha.5 (2026-12-18)
+
+- README: how to pair it with `@shim-works/abort-controller`. Chrome below 66 has no `AbortController` to pass a `signal` from. The two were tested together on Chromium 41, 43, 49, 56, 61, 66, 73 and 78, and current Chrome (emulator, 18 Dec 2026), loaded in either order. No code changes.
+
 ## 0.1.0-alpha.4 (2026-12-07)
 
 - A response's `headers.get()` and `has()` no longer ask the XHR for a header a cross-origin server didn't expose. Chrome logged `Refused to get unsafe header` for each one (seen for `Retry-After` on an LG webOS 3.5 TV and Chromium 44, 2026-12-07). The result is still `null`, as before. Names off the CORS safelist are first looked up in `getAllResponseHeaders()`, read once per response.
